@@ -11,7 +11,17 @@ const sign=(session,id,ticket)=>crypto.createHmac('sha256',session).update(id+':
 const signPayload=(session,payload)=>crypto.createHmac('sha256',session).update(payload).digest('hex');
 const mailbox=(db,id)=>db.doc('winch_server_locks/ha_command_'+id);
 const worker=db=>db.doc('winch_server_locks/ha_local_status');
-const signalHistory=message=>Array.isArray(message?.history)?message.history.slice(0,20):[];
+const signalHistory=message=>{
+  const history=Array.isArray(message?.history)?message.history.slice(0,20):[];
+  const latest=history[0];
+  if(latest && latest.action===message.action && ['registered','sent'].includes(latest.status)){
+    const status=message.phase==='done'&&typeof message.ok==='boolean'
+      ?(message.ok?'confirmed':'unconfirmed')
+      :Number.isFinite(message.expires)&&Date.now()>message.expires+3500?'unconfirmed':null;
+    if(status)history[0]={...latest,status};
+  }
+  return history;
+};
 
 function timerDetail(raw,cfg){
   if(typeof raw!=='string')return '';
@@ -102,7 +112,15 @@ function createLocalControl({database,env,notify}){
     if(!['check','resume','timing'].includes(action)){
       event.status='sent';
       // Updating only history preserves any concurrent HA claim or acknowledgement.
-      await ref.update({history});
+      await database().runTransaction(async tx=>{
+        const current=(await tx.get(ref)).data();
+        if(current?.ticket!==ticket)return;
+        const updated=signalHistory(current);
+        if(updated[0]?.at===event.at && updated[0].status==='registered'){
+          updated[0]={...updated[0],status:'sent'};
+          tx.update(ref,{history:updated});
+        }
+      });
     }
     if(action==='timing'){
       const ack=await waitResult(ref,ticket,Math.max(1,expires-Date.now()+10000),true);
@@ -144,8 +162,12 @@ async function workerApi(db,body){
       tx.update(ref,{phase:'claimed'});
       return {command:{action:m.action,expires:m.expires}};
     }
-    if((m.phase==='claimed'||m.protocol===2&&m.phase==='waiting') && typeof body.ok==='boolean')
-      tx.update(ref,{phase:'done',ok:body.ok,...(m.action==='timing'&&validTiming(body.timing)?{timing:body.timing}:{}),...(m.protocol===2&&body.auto&&JSON.stringify(body.auto).length<4096?{auto:body.auto}:{})});
+    if((m.phase==='claimed'||m.protocol===2&&m.phase==='waiting') && typeof body.ok==='boolean'){
+      const history=signalHistory(m);
+      if(['up','down','stop'].includes(m.action) && history[0]?.action===m.action && history[0]?.mode==='manual')
+        history[0]={...history[0],status:body.ok?'confirmed':'unconfirmed'};
+      tx.update(ref,{phase:'done',ok:body.ok,history,...(m.action==='timing'&&validTiming(body.timing)?{timing:body.timing}:{}),...(m.protocol===2&&body.auto&&JSON.stringify(body.auto).length<4096?{auto:body.auto}:{})});
+    }
     return {ok:true};
   });
 }

@@ -95,11 +95,38 @@
       const at=new Date(event.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',
         hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
       const temperature=Number.isFinite(event.temperature)?` · ${event.temperature}℃`:'';
-      const result={sent:'신호 요청',unconfirmed:'전송 확인 실패 · 재전송 안 함',registered:'요청 등록'}[event.status]||'결과 확인 필요';
+      const result={sent:'신호 요청',confirmed:'전송 확인 완료',unconfirmed:'전송 확인 실패 · 재전송 안 함',registered:'요청 등록'}[event.status]||'결과 확인 필요';
       return `${at}\n${event.mode==='auto'?'자동':'수동'} ${direction}${temperature} · ${result}`;
     }).filter(Boolean).join('\n\n');
   }
+  function failureStreak(history) {
+    if(!Array.isArray(history))return 0;
+    let failures=0;
+    const seen=new Set();
+    for(const event of [...history].filter(e=>e&&['up','down'].includes(e.action)&&Number.isFinite(e.at)).sort((a,b)=>b.at-a.at)){
+      const key=event.ticket||`${event.at}:${event.mode}:${event.action}`;
+      if(seen.has(key))continue;
+      seen.add(key);
+      if(event.status==='unconfirmed')failures++;
+      // A manual 'sent' only means queued; it must not extinguish an alarm.
+      else if(event.status==='confirmed'||event.status==='sent'&&event.mode==='auto')break;
+    }
+    return failures;
+  }
   function render() {
+    document.querySelectorAll('[data-winch-warning]').forEach(indicator=>{
+      const batch=batches.get(indicator.dataset.winchWarning);
+      const failures=failureStreak(batch?.state?.signalHistory);
+      const alarm=failures>=3;
+      const description=alarm?`윈치 전송 확인 ${failures}회 연속 실패 · 연결 점검 필요`:
+        failures?`윈치 전송 확인 ${failures}회 실패 · 3회부터 경고`:'윈치 전송 확인 실패 경고 없음';
+      indicator.title=description;
+      indicator.setAttribute('aria-label',description);
+      indicator.querySelector('[data-warning-light]').className=`inline-block w-3 h-3 rounded-full ${alarm?'bg-red-500 ring-2 ring-red-200 shadow-[0_0_8px_rgba(239,68,68,0.6)]':'bg-gray-300'}`;
+      const text=indicator.querySelector('[data-warning-text]');
+      text.textContent=alarm?'통신 경고':'';
+      text.className='text-red-600';
+    });
     document.querySelectorAll('[data-winch-batch]').forEach(panel => {
       const id = panel.dataset.winchBatch, batch = batches.get(id);
       const note = batch ? batch.message : controlsReady ? '윈치 미등록 · 연결 예정' : '';
@@ -358,7 +385,7 @@
   };
   $('refresh').onclick = refresh;
   window.addEventListener('pagehide', () => { epoch++; clearTimeout(timer); closeAuto(); });
-  window.FarmWinch = { cardHtml, render, getSignalHistory: id => batches.get(String(id))?.state?.signalHistory ?? null };
+  window.FarmWinch = { cardHtml, render, failureStreak, getSignalHistory: id => batches.get(String(id))?.state?.signalHistory ?? null };
   document.dispatchEvent(new Event('winch-ready'));
   $('refresh').hidden=false;
   refresh();
