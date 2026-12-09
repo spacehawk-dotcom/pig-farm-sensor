@@ -1,10 +1,5 @@
-import winch from './lib/winch-handler.cjs';
-
-export default async function (request) {
-  const result = await winch.handler({
-    httpMethod: request.method,
-    headers: Object.fromEntries(request.headers),
-    body: await request.text(),
-  });
-  return new Response(result.body, { status: result.statusCode, headers: result.headers });
+export default async function () {
+  return Response.json({error:'윈치 제어가 HA로 이동했습니다. HA 윈치 제어 화면을 이용하세요.',
+    url:'http://homeassistant.tail27954d.ts.net/local/sungam-winch.html'},
+    {status:410,headers:{'cache-control':'no-store'}});
 }
