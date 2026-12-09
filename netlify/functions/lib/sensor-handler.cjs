@@ -93,14 +93,8 @@ exports.handler = async (event, context) => {
         { id: 'bf01ce94b23576b9696uld', name: '이유_3배치', fbCol: 'weaning', fbBatch: 3 },
         { id: 'bfc20cd2af7ace2e1ashgo', name: '이유_4배치', fbCol: 'weaning', fbBatch: 4 },
         { id: 'bfb02f9bdb0fbb1ba2vcev', name: '이유_5배치', fbCol: 'weaning', fbBatch: 5 },
-        // 육성 1은 HA가 근옥 CH1 온도와 기존 습도를 전송한다.
+        // 육성 1~7은 HA가 각 배치의 근옥 CH1 온도와 기존 습도를 전송한다.
         // 이 레거시 Tuya 조회로 해당 구역을 덮어쓰지 않는다.
-        { id: 'bf58ee06fc0c104896tv51', name: '육성_2배치', fbCol: 'grower',  fbBatch: 2 },
-        { id: 'bf14f794614a16cc024n1z', name: '육성_3배치', fbCol: 'grower',  fbBatch: 3 },
-        { id: 'bf1faaae7e5072f78fhyzr', name: '육성_4배치', fbCol: 'grower',  fbBatch: 4 },
-        { id: 'bfb668aa0470a59280kzot', name: '육성_5배치', fbCol: 'grower',  fbBatch: 5 },
-        { id: 'bff5798c4d866a911090af', name: '육성_6배치', fbCol: 'grower',  fbBatch: 6 },
-        { id: 'bfba0d33b943894f3eddgh', name: '육성_7배치', fbCol: 'grower',  fbBatch: 7 },
         { id: 'bf96609b8d76a4cdc0beff', name: '외부온도', fbCol: 'grower',  fbBatch: 8 }
     ];
 

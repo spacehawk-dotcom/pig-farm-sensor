@@ -8,7 +8,7 @@ function ventilationCoefficient(value) {
 }
 function growerAdjustment(age, roomType, stockDiffDays) {
     const initialStocking = roomType === '육성사' && Number.isFinite(stockDiffDays) && stockDiffDays >= 0 && stockDiffDays <= 7;
-    const temperatureOffset = roomType !== '육성사' ? 0 : initialStocking || age < 90 ? 2 : age < 110 ? 1 : age < 130 ? 0 : -1;
+    const temperatureOffset = roomType !== '육성사' ? 0 : initialStocking || age < 80 ? 2 : age < 100 ? 1 : age < 120 ? 0 : -1;
     return { initialStocking, temperatureOffset };
 }
 const FAN_AIRFLOW = Object.freeze({ fan500: 6960, fan800: Math.round(10574 * 1.69901082) });
@@ -122,13 +122,13 @@ const FAN_AIRFLOW = Object.freeze({ fan500: 6960, fan800: Math.round(10574 * 1.6
                 t_500_1 += adjustment.temperatureOffset;
                 const stage = adjustment.initialStocking
                     ? `입식 ${stockDiffDays}일차 · 기준온도 +2℃ · 적용계수 0.3. 입식 8일차부터 계수는 기존 설정을 적용합니다.`
-                    : age < 90
-                        ? `평균일령 ${age}일 · 90일령 미만은 기준온도 +2℃를 유지하고 계수는 기존 설정을 적용합니다.`
-                        : age < 110
-                            ? `평균일령 ${age}일 · 90~109일령은 기준온도 +1℃를 적용합니다.`
-                            : age < 130
-                                ? `평균일령 ${age}일 · 110~129일령은 기준온도를 적용합니다.`
-                                : `평균일령 ${age}일 · 130일령부터 기준온도 -1℃를 적용합니다.`;
+                    : age < 80
+                        ? `평균일령 ${age}일 · 80일령 미만은 기준온도 +2℃를 유지하고 계수는 기존 설정을 적용합니다.`
+                        : age < 100
+                            ? `평균일령 ${age}일 · 80~99일령은 기준온도 +1℃를 적용합니다.`
+                            : age < 120
+                                ? `평균일령 ${age}일 · 100~119일령은 기준온도를 적용합니다.`
+                                : `평균일령 ${age}일 · 120일령부터 기준온도 -1℃를 적용합니다.`;
                 acclimatizationMsg = `<li class="text-slate-700 text-[11px] sm:text-xs"><strong>육성사 입식·평균일령 보정</strong>: ${stage} 외기 온도에 따른 추가 보정은 없습니다.</li>`;
             }
 
