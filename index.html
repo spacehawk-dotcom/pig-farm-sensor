@@ -19,6 +19,7 @@
         <script src="simulation-core.js?v=20261003-weight-cap110"></script>
         <script src="batch-temperature-chart.js?v=20261003"></script>
         <script src="batch-live-temperature.js?v=20261005"></script>
+        <script src="pump-status.js?v=20261209"></script>
         
         <style>
             @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap'); 
@@ -29,6 +30,17 @@
             .batch-live-temperature::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #94a3b8; }
             .batch-live-temperature.is-ready { background: #eff6ff; color: #1d4ed8; }
             .batch-live-temperature.is-ready::before { background: #10b981; }
+            .farm-live-links { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+            .farm-live-link { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 12px; background: white; border: 1px solid #99d8cf; border-radius: 16px; box-shadow: 0 1px 2px #0000000d; }
+            .farm-live-link:focus-visible { outline: 2px solid #0d9488; outline-offset: 2px; }
+            .farm-live-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 900; color: #115e59; white-space: nowrap; }
+            .farm-live-note { font-size: 11px; color: #64748b; }
+            .pump-light { width: 12px; height: 12px; border-radius: 50%; background: #cbd5e1; flex-shrink: 0; }
+            #pump-status[data-state="ok"] .pump-light { background: #10b981; }
+            #pump-status[data-state="zero"] { border-color: #ef4444; background: #fff1f2; }
+            #pump-status[data-state="zero"] .pump-light { background: #ef4444; box-shadow: 0 0 0 4px #fecaca, 0 0 10px #ef444480; }
+            #pump-status[data-state="zero"] .farm-live-note { color: #b91c1c; font-weight: 900; }
+            #pump-status[data-state="unavailable"] .pump-light { background: #f59e0b; }
             .modal-animate { animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
             @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
             input, select, textarea { font-size: 16px !important; outline: none; }
@@ -75,11 +87,17 @@
 
         <!-- 메인 콘텐츠 영역 -->
         <main class="max-w-2xl mx-auto p-4 space-y-6">
-            <!-- 농장 CCTV 바로가기 -->
-            <a href="http://homeassistant.tail27954d.ts.net/local/sungam-cctv.html" referrerpolicy="no-referrer" class="w-full bg-white border border-teal-200 rounded-2xl shadow-sm px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-teal-50 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 transition-all">
-                <span class="flex items-center gap-2 text-teal-800 font-black text-sm"><i data-lucide="video" class="w-5 h-5 text-teal-600" aria-hidden="true"></i>CCTV 보기</span>
-                <span class="text-xs font-semibold text-teal-700">Tailscale 연결 후 이용</span>
-            </a>
+            <!-- 스마트폰에서도 CCTV와 심정펌프를 한 줄에 표시 -->
+            <div class="farm-live-links">
+                <a href="http://homeassistant.tail27954d.ts.net/local/sungam-cctv.html" referrerpolicy="no-referrer" class="farm-live-link">
+                    <span class="farm-live-title"><i data-lucide="video" class="w-5 h-5" aria-hidden="true"></i>CCTV 보기</span>
+                    <span class="farm-live-note">Tailscale 연결 후 이용</span>
+                </a>
+                <a id="pump-status" data-state="loading" href="http://homeassistant.tail27954d.ts.net/local/sungam-facilities.html" referrerpolicy="no-referrer" class="farm-live-link" title="시설 관리 열기 · Tailscale 연결 필요">
+                    <span class="farm-live-title"><span class="pump-light" aria-hidden="true"></span>심정펌프</span>
+                    <span id="pump-status-text" class="farm-live-note" role="status" aria-live="polite">전류 수신 대기</span>
+                </a>
+            </div>
 
             <!-- 바로가기 링크 섹션 -->
             <section class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -783,6 +801,7 @@
 
             function setupDataSync() {
                 window.BatchLiveTemperature.start(firebase.database());
+                window.FarmPumpStatus.start(firebase.database());
                 startVentilationHistorySync();
                 setInterval(refreshVentilationDisplays, 60000);
                 const errLog = e => { if (e.code === 'permission-denied') isLocalEnv = true; };
