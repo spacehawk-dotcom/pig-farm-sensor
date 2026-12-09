@@ -62,7 +62,7 @@
             input[type="date"] { color: inherit; font-family: inherit; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px 8px; }
         </style>
         <script src="ventilation.js?v=20261120-grower-age130"></script>
-        <script src="ventilation-save-history.js?v=20261109-highlight-minimum"></script>
+        <script src="ventilation-save-history.js?v=20261209-kunok-history"></script>
         <script src="stocking-cohorts.js?v=20261120"></script>
         <script src="batch-transfers.js?v=20261120"></script>
 </head>
@@ -464,11 +464,11 @@
 
     function updateVentilationUI(batchData, outdoorTempHistory = ventilationOutdoorHistory) {
         const panel = document.getElementById('vent_integration_panel');
-        if (!panel) return;
         const opt = getVentilationOptions(batchData, outdoorTempHistory);
+        window.BatchTemperatureChart.render(batchData, opt, ventilationSensorHistory, ventilationHistoryStatus);
+        if (!panel) return;
         document.getElementById('integ_title').textContent = batchData.type === '이유사' ? '4단계 환기 현재 적용 설정' : '4단계 환기 추천 설정';
         document.getElementById('integ_source').textContent = !opt ? '적용값 없음' : batchData.type === '육성사' ? '추천 환기량 연동' : opt.hasManualOverrides ? '입력값 연동' : '추천값 연동';
-        window.BatchTemperatureChart.render(batchData, opt, ventilationSensorHistory, ventilationHistoryStatus);
         const saveBtn = document.getElementById('integ_save_vent');
         if (saveBtn) {
             saveBtn.style.display = batchData.type === '이유사' ? 'none' : 'block';
@@ -507,7 +507,7 @@
     }
 
     function refreshBatchVentilation(stage) {
-        if (!document.getElementById('vent_integration_panel') ||
+        if ((!document.getElementById('vent_integration_panel') && !document.getElementById('batch-temp-period')) ||
             document.getElementById('modal-overlay').classList.contains('hidden')) return;
         const activeStage = document.getElementById('m-stage')?.value;
         if (stage && stage !== activeStage) return;
@@ -1924,7 +1924,7 @@
                     // 🌟 젖돈 급여일 및 백신 접종일, 환기 설정 계산 로직 🌟
                     let feedHtml = '';
                     let vaccineHtml = '';
-                    let ventHtml = (t.stage === 'grower' && Number(b.id) !== 8) ? ventilationPanelHtml : '';
+                    let ventHtml = '';
                     
                     let sumTime = 0, pigCount = 0;
                     let baseAge = (t.stage === 'grower' && b.id === 8) ? 1 : 20; 

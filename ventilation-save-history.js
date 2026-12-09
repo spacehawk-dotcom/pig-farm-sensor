@@ -25,6 +25,7 @@
         return record;
     }
     function renderRecord(record, open = false) {
+        if (record.kind === 'kunok') return renderKunokRecord(record, open);
         const stamp = record.legacy || !Number.isFinite(record.createdAt)
             ? `${record.date || '날짜 미상'} (기존 기록 · 시각 없음)`
             : new Date(record.createdAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
@@ -37,9 +38,32 @@
             return `<div class="rounded bg-slate-50 p-2 text-center"><div class="flex items-center justify-between gap-1 mb-1"><p class="text-[10px] text-slate-500 whitespace-nowrap">${i+1}그룹</p><p class="text-sm font-bold whitespace-nowrap ${colors[i]}">${number('t')}℃</p></div><p class="text-[10px] text-slate-600">편차 ${number('diff')}℃ · ${range}</p></div>`;
         }).join('')}</div></details>`;
     }
+    function renderKunokRecord(record, open = false) {
+        const states = {
+            queued:'전송 대기', sending:'전송 중 · 본체 미확인', sent:'전송됨 · 본체 확인 대기',
+            device_confirmed:'본체 설정 확인', confirmation_delayed:'본체 확인 지연',
+            confirmation_overdue:'본체 확인 필요', unknown:'전송 결과 확인 필요',
+            expired_not_sent:'전송되지 않음 · 대기 만료', cancelled_not_sent:'전송 전 취소',
+            blocked_profile:'전송 차단', external_settings_changed:'다른 설정 변경 감지',
+            accepted_report:'현재 본체 보고 수동 수락'
+        };
+        const date = value => Number.isFinite(value) ? new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}) : '시각 미상';
+        const cards = ['1','2'].map(ch => {
+            const group=record.channels?.[ch] || {};
+            const num=key => Number.isFinite(group[key]) ? group[key] : '--';
+            return `<div class="rounded bg-slate-50 p-2 text-center"><div class="flex justify-between gap-2"><span class="text-xs text-slate-500">CH${ch}</span><strong class="text-sm text-blue-700">${num('temperature')}℃</strong></div><p class="text-[10px] text-slate-600 mt-1">편차 ${num('differential')}℃</p><p class="text-[10px] text-slate-600">최소 <strong>${num('minimum')}%</strong> · 최대 ${num('maximum')}%</p></div>`;
+        }).join('');
+        const confirmed=record.confirmedAt ? `<p class="text-[10px] text-emerald-700 mt-2">본체 확인 ${escape(date(record.confirmedAt))}</p>` : '';
+        return `<details class="rounded-lg border border-slate-200 bg-white p-2.5" ${open?'open':''}><summary class="cursor-pointer text-xs font-bold text-slate-700">${escape(date(record.createdAt))} · 근옥제어</summary><p class="text-[10px] text-slate-500 mt-2">${escape(states[record.status] || '상태 확인 필요')} · 요청 설정값</p><div class="grid grid-cols-2 gap-2 mt-2">${cards}</div>${confirmed}</details>`;
+    }
     function mount(container, batchRef, latest, localRecords) {
         container.innerHTML = '<div class="flex justify-between items-center mb-2"><h4 class="text-xs font-bold text-slate-700">고정된 설정 기록 · 저장 로그</h4><span data-count class="text-[10px] text-slate-500"></span></div><div data-list class="space-y-2 max-h-80 overflow-y-auto"></div><p data-status class="text-xs text-slate-500 mt-2" role="status"></p><button type="button" data-more hidden class="w-full mt-2 border rounded-lg py-2 text-xs font-bold">이전 기록 더 보기</button>';
         const list=container.querySelector('[data-list]'), status=container.querySelector('[data-status]'), more=container.querySelector('[data-more]');
+        const refresh=document.createElement('button');
+        refresh.type='button';refresh.textContent='새로고침';
+        refresh.className='text-xs font-bold text-blue-700 mb-2';
+        refresh.setAttribute('aria-label','설정 저장 로그 새로고침');
+        list.before(refresh);
         let cursor=null, count=0, loading=false;
         const show = records => {
             for(const record of records) list.insertAdjacentHTML('beforeend',renderRecord(record,count++===0));
@@ -70,6 +94,7 @@
             } finally {loading=false;more.disabled=false;}
         }
         more.onclick=load;
+        refresh.onclick=()=>{if(loading)return;cursor=null;count=0;list.innerHTML='';return load();};
         return load();
     }
     const api={create,legacyRecord,save,renderRecord,mount};
