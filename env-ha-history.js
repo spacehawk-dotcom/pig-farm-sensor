@@ -132,12 +132,31 @@
     timer = setInterval(() => load(active), 30000);
   }
   function select(id) { active = validBatch(id) ? String(id) : null; schedule(); }
+  async function readApi(path) {
+    if (!local) throw Error('Tailscale 연결 후 HA 온도 화면을 열어 주세요.');
+    await ready;
+    const access = await accessToken();
+    const response = await request(path, { headers: { Authorization: 'Bearer ' + access } });
+    if (response.status === 401) { save(null); notify(); throw Object.assign(Error('HA 로그인이 만료되었습니다.'), { login: true }); }
+    if (response.status === 403) throw Error('이 HA 계정에 센서 기록 조회 권한이 없습니다.');
+    if (!response.ok) throw Error('HA 온도 조회 실패 (HTTP ' + response.status + ')');
+    const data = await response.json();
+    if (!Array.isArray(data)) throw Error('HA 온도 응답 형식을 확인할 수 없습니다.');
+    return data;
+  }
   document.addEventListener('visibilitychange', schedule);
   window.addEventListener('pagehide', () => clearInterval(timer));
   window.FarmWinchHistory = {
     local, ready, login, select, load, getState,
+    readStates: () => readApi('/api/states'),
+    readHistory(ids, start, end) {
+      if (!Array.isArray(ids) || !ids.length || ids.length > 4 || ids.some(id => !/^sensor\.[a-z0-9_]+$/.test(id)) ||
+          !Number.isFinite(start) || !Number.isFinite(end) || end <= start || end-start > 86400001) throw Error('HA 기록 조회 범위가 올바르지 않습니다.');
+      const query = new URLSearchParams({filter_entity_id: [...new Set(ids)].join(','), end_time: new Date(end).toISOString(), significant_changes_only: '0'});
+      return readApi('/api/history/period/' + encodeURIComponent(new Date(start).toISOString()) + '?' + query);
+    },
     initialBatch: () => validBatch(batch) ? batch : null,
-    url: id => HA + PAGE + '?v=20261210-history-auth2' + (validBatch(id) ? '&batch=' + id : ''),
+    url: id => HA + PAGE + '?v=20261210-temperature-ha1' + (validBatch(id) ? '&batch=' + id : ''),
     getSignalHistory: id => getState(id).history,
     logout() { save(null); states.clear(); notify(); }
   };
