@@ -2,7 +2,7 @@
   const colors={up:'#7c3aed',down:'#d97706'};
   function signals(history,start,end) {
     return (Array.isArray(history)?history:[]).filter(event=>
-      event.status==='sent' && ['up','down'].includes(event.action) &&
+      event && ['sent','confirmed'].includes(event.status) && ['up','down'].includes(event.action) &&
       Number.isFinite(event.at) && event.at>=start && event.at<=end
     ).sort((a,b)=>a.at-b.at);
   }
