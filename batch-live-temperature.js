@@ -1,6 +1,40 @@
 (function (root) {
     'use strict';
     let readings = {}, status = 'loading', connected = false, started = false;
+    const MAX_AGE_MS = 15 * 60 * 1000;
+    function classify(reading, connection, now = Date.now()) {
+        if (!connection) return {state: 'connection', text: '앱 데이터 연결 확인 필요'};
+        const time = reading?.temperatureMeasuredAt;
+        if (reading?.temperatureSource !== 'kunok-ch1' || typeof time !== 'number' || !Number.isFinite(time) || time > now + 30000)
+            return {state: 'unknown', text: '본체 수신 시각 확인 불가'};
+        if (now - time >= MAX_AGE_MS) return {state: 'stale', text: '15분 이상 온도 수신 없음'};
+        const raw = reading?.temp;
+        if (raw == null || String(raw).trim() === '' || !Number.isFinite(Number(raw)))
+            return {state: 'unknown', text: '온도 수신 확인 불가'};
+        return {state: 'ok', text: '온도 수신 정상'};
+    }
+
+    function refreshWarning() {
+        const banner = document.getElementById('grower-temperature-warning');
+        if (!banner) return;
+        let text = '', state = 'unknown';
+        if (status === 'loading') text = '육성 온도 수신 상태 확인 중';
+        else if (status === 'error' || !connected) text = '온도 경고 확인 불가 · 앱 데이터 연결을 확인하세요.';
+        else {
+            const stale = [], unknown = [];
+            for (let n = 1; n <= 7; n++) {
+                const result = classify(readings[`육성_${n}배치`], true);
+                if (result.state === 'stale') stale.push(n);
+                else if (result.state !== 'ok') unknown.push(n);
+            }
+            if (stale.length) {state = 'stale'; text = `육성 ${stale.join('·')}배치 · 15분 이상 온도 수신 없음. 전원·LAN 연결을 확인하세요.`;}
+            if (unknown.length) text += `${text ? ' ' : ''}육성 ${unknown.join('·')}배치 · 수신 상태 확인 불가.`;
+        }
+        banner.hidden = !text;
+        banner.dataset.state = state;
+        const label = document.getElementById('grower-temperature-warning-text');
+        if (label.textContent !== text) label.textContent = text;
+    }
 
     function refresh() {
         document.querySelectorAll('[data-batch-temperature]').forEach(node => {
@@ -9,15 +43,18 @@
             const raw = reading?.temp;
             const valid = (typeof raw === 'number' || typeof raw === 'string') &&
                 String(raw).trim() !== '' && Number.isFinite(Number(raw));
-            const available = status === 'ready' && valid;
+            const grower = /^육성_[1-7]배치$/.test(sensor);
+            const health = grower ? classify(reading, connected && status === 'ready') : null;
+            const available = status === 'ready' && valid && (!grower || health.state === 'ok');
             const label = available ? Number(raw).toFixed(1) + '℃' : '--℃';
-            const detail = status === 'error' ? '온도 연결 실패' : status === 'loading' ? '온도 수신 중' :
+            const detail = status === 'error' ? '온도 연결 실패' : status === 'loading' ? '온도 수신 중' : health ? health.text :
                 !connected ? '연결 끊김 · 마지막 수신값' : !valid ? '온도 데이터 없음' : '실시간 온도';
             node.textContent = label;
-            node.className = 'batch-live-temperature' + (available && connected ? ' is-ready' : '');
+            node.className = 'batch-live-temperature' + (available && connected ? ' is-ready' : health?.state === 'stale' ? ' is-stale' : '');
             node.title = `${sensor.replace('_', ' ')} · ${detail}${reading?.timestamp ? ' · 측정: ' + reading.timestamp : ''}`;
             node.setAttribute('aria-label', `${sensor.replace('_', ' ')} ${label} · ${detail}`);
         });
+        refreshWarning();
     }
 
     function start(database) {
@@ -32,14 +69,17 @@
             database.ref('.info/connected').on('value', snapshot => {
                 connected = snapshot.val() === true;
                 refresh();
-            });
+            }, fail);
             database.ref('sensor_logs').on('value', snapshot => {
                 readings = snapshot.val() || {};
                 status = 'ready';
                 refresh();
             }, fail);
+            root.setInterval(refresh, 15000);
+            document.addEventListener('visibilitychange', refresh);
         } catch (error) { fail(error); }
     }
 
-    root.BatchLiveTemperature = { start, refresh };
-})(window);
+    root.BatchLiveTemperature = { start, refresh, classify };
+    if (typeof module !== 'undefined' && module.exports) module.exports = {classify};
+})(typeof window === 'undefined' ? globalThis : window);
