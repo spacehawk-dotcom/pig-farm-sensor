@@ -87,7 +87,7 @@
       const [map, entities] = await Promise.all([getMap(),transport.readStates()]);
       state = {status:'ready',rows:currentRows(map,entities,Date.now()),checkedAt:Date.now(),error:''};
     } catch (error) {
-      state = {...state,status:error.login?'login_required':'error',error:error.login?error.message:'HA 온도 연결 실패 · '+error.message};
+      state = {...state,...(error.login?{rows:{},checkedAt:null}:{}),status:error.login?'login_required':'error',error:error.login?error.message:'HA 온도 연결 실패 · '+error.message};
     } finally {loading=false; announce();}
   }
   function schedule() {

@@ -633,6 +633,22 @@
                     else { let fallback = new Date(str); return isNaN(fallback.getTime()) ? null : fallback; }
                     let dateObj = new Date(y, m, d_val); return isNaN(dateObj.getTime()) ? null : dateObj;
                 },
+                sowHistoryDate: (value) => {
+                    const parts = String(value || '').trim().match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+                    if (!parts) return '';
+                    const [, year, month, day] = parts, d = new Date(Number(year), Number(month) - 1, Number(day));
+                    if (d.getFullYear() !== Number(year) || d.getMonth() + 1 !== Number(month) || d.getDate() !== Number(day)) return '';
+                    return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+                },
+                formatSowHistoryDate: (value) => (utils.sowHistoryDate(value) || String(value || '').trim()).replace(/-/g, '/'),
+                readSowHistoryDate: (input, label) => {
+                    const value = input.value.trim(), full = utils.sowHistoryDate(value);
+                    // Preserve unchanged legacy dates; their year cannot be recovered reliably.
+                    if (!value || full) return full;
+                    if (value === input.defaultValue && /^\d{1,2}[/-]\d{1,2}$/.test(value)) return value;
+                    input.focus();
+                    throw new Error(`${label}을 연/월/일로 입력하세요. 예: 2026/12/11`);
+                },
                 getExpectedFarrow: (m) => {
                     const d = utils.parseDate(m); if (!d) return null; d.setDate(d.getDate() + 115);
                     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1232,12 +1248,12 @@
                 const rowId = 'row-' + Date.now() + Math.random().toString(36).substr(2, 5);
                 const numCls = "bg-white border border-slate-200 shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-400 rounded py-1.5 px-1 text-[11px] font-black text-center shrink-0 outline-none transition-all";
                 const txtCls = "bg-white border border-slate-200 shadow-sm focus:border-blue-400 focus:ring-1 focus:ring-blue-400 rounded py-1.5 px-1 text-[11px] font-bold shrink-0 text-center outline-none transition-all";
-                const ocMating = "if(this.value){const d=utils.parseDate(this.value);if(d){d.setDate(d.getDate()+115);this.parentElement.querySelector('.h-exp').value=String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0');}}";
+                const ocMating = "const d=utils.sowHistoryDate(this.value);if(d){this.value=utils.formatSowHistoryDate(d);this.parentElement.querySelector('.h-exp').value=utils.formatSowHistoryDate(utils.getExpectedFarrow(d));}";
                 const ocFarrow = "if(this.value){const d=utils.parseDate(this.value);if(d){d.setDate(d.getDate()+20);let day=d.getDay();let diff=day===0?-3:4-day;d.setDate(d.getDate()+diff);this.parentElement.querySelector('.h-weaning-date').value=String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0');}}";
                 const html = `<div id="${rowId}" class="history-row bg-white p-2 border-b border-slate-100 flex items-center gap-1.5 relative group hover:bg-slate-50 transition-colors">
                     <input type="number" class="h-parity w-12 ${numCls}" value="${parity}" placeholder="산차">
-                    <input type="text" class="h-mating w-16 ${txtCls}" value="${matingDate}" placeholder="MM/DD" onchange="${ocMating}">
-                    <input type="text" class="h-exp w-16 ${txtCls}" value="${expDate}" placeholder="MM/DD">
+                    <input type="text" class="h-mating w-28 ${txtCls}" value="${utils.formatSowHistoryDate(matingDate)}" placeholder="YYYY/MM/DD" aria-label="생산 기록 종부일" onchange="${ocMating}">
+                    <input type="text" class="h-exp w-28 ${txtCls}" value="${utils.formatSowHistoryDate(expDate)}" placeholder="YYYY/MM/DD" aria-label="생산 기록 예상일">
                     <input type="text" class="h-farrow w-16 ${txtCls}" value="${farrowDate}" placeholder="MM/DD" onchange="${ocFarrow}">
                     <input type="text" class="h-weaning-date w-16 ${txtCls}" value="${weaningDate}" placeholder="MM/DD">
                     <input type="number" class="h-total w-12 ${numCls}" value="${total}" placeholder="산자수">
@@ -1276,8 +1292,8 @@
                     <span class="w-8 shrink-0 flex justify-center"><input type="checkbox" class="n-select-sow w-4 h-4 rounded text-emerald-600 accent-emerald-600 cursor-pointer" data-dbid="${s.dbId}"></span>
                     <span onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${s.dbId}'), 300)" class="w-14 shrink-0 text-blue-600 font-black cursor-pointer underline underline-offset-2 text-center text-[13px] active:scale-95 transition-transform hover:text-blue-800">${s.sowNo}</span>
                     <div class="w-10 ${wrp}"><input type="hidden" class="n-parity" value="${s.parity}"><span class="text-[12px] font-black text-slate-700">${s.parity}산</span></div>
-                    <div class="w-14 ${wrp}"><input type="hidden" class="n-mating" value="${matingFormatted}"><span class="text-[12px] font-bold text-slate-500">${matingFormatted}</span></div>
-                    <div class="w-14 ${wrp}"><input type="hidden" class="n-exp" value="${expFormatted}"><span class="text-[12px] font-bold text-slate-500">${expFormatted}</span></div>
+                    <div class="w-14 ${wrp}"><input type="hidden" class="n-mating" value="${s.matingDate || ''}"><span class="text-[12px] font-bold text-slate-500">${matingFormatted}</span></div>
+                    <div class="w-14 ${wrp}"><input type="hidden" class="n-exp" value="${expDate || ''}"><span class="text-[12px] font-bold text-slate-500">${expFormatted}</span></div>
                     <div class="w-16 shrink-0 px-0.5"><input type="text" class="n-farrow ${inpTxt}" value="${farrowFormatted}" placeholder="MM/DD"></div>
                     <div class="w-16 shrink-0 px-0.5"><input type="text" class="n-weaning-date ${inpTxt}" value="${weaningFormatted}" placeholder="MM/DD"></div>
                     <div class="w-12 shrink-0 px-0.5"><input type="number" class="n-total ${inpNum}" value="${weanTotalCount}" placeholder="산자"></div>
@@ -1330,10 +1346,8 @@
                 let history = [...(sow.history || [])];
                 history.sort((a, b) => b.parity - a.parity);
                 if (history.length === 0 || history[0].date) {
-                    const matingMMDD = sow.matingDate ? `${String(new Date(sow.matingDate).getMonth() + 1).padStart(2, '0')}/${String(new Date(sow.matingDate).getDate()).padStart(2, '0')}` : '';
                     const expDate = sow.matingDate ? utils.getExpectedFarrow(sow.matingDate) : '';
-                    const expMMDD = expDate ? `${String(new Date(expDate).getMonth() + 1).padStart(2, '0')}/${String(new Date(expDate).getDate()).padStart(2, '0')}` : '';
-                    history.push({ parity: sow.parity, matingDate: matingMMDD, expDate: expMMDD, date: todayMMDD, weaningDate: '', total: total, born: born, weaned: '', move: '' });
+                    history.push({ parity: sow.parity, matingDate: sow.matingDate || '', expDate: expDate || '', date: todayMMDD, weaningDate: '', total: total, born: born, weaned: '', move: '' });
                 } else {
                     history[0].date = todayMMDD; history[0].total = total; history[0].born = born;
                 }
@@ -1421,10 +1435,8 @@
                 else { utils.showToast("올바른 종부일 형식을 입력하세요 (예: 06/11)."); return; }
                 const updatePayload = { currentStatus: '임신', matingDate: parsedMatingDate };
                 let history = [...(sow.history || [])];
-                const mmddMating = `${String(new Date(parsedMatingDate).getMonth() + 1).padStart(2, '0')}/${String(new Date(parsedMatingDate).getDate()).padStart(2, '0')}`;
                 const expDate = utils.getExpectedFarrow(parsedMatingDate);
-                const mmddExp = expDate ? `${String(new Date(expDate).getMonth() + 1).padStart(2, '0')}/${String(new Date(expDate).getDate()).padStart(2, '0')}` : '';
-                history.push({ parity: sow.parity, matingDate: mmddMating, expDate: mmddExp, date: '', weaningDate: '', total: '', born: '', weaned: '', move: '' });
+                history.push({ parity: sow.parity, matingDate: parsedMatingDate, expDate: expDate || '', date: '', weaningDate: '', total: '', born: '', weaned: '', move: '' });
                 updatePayload.history = history;
                 try {
                     if (isLocalEnv) { state.sowList[sowIdx] = { ...sow, ...updatePayload }; renderAll(); }
@@ -2175,7 +2187,7 @@
                     };
                 },
                 sow_detail: (t) => {
-                    const s = t === 'new' ? { sowNo: '', parity: 0, currentStatus: '이유', matingDate: '', history: [] } : state.sowList.find(x => x.dbId === t);
+                    const s = t === 'new' ? { sowNo: '', parity: 0, currentStatus: '이유', entryDate: '', matingDate: '', history: [] } : state.sowList.find(x => x.dbId === t);
                     if (!s) return { title: '오류', html: '<p class="text-center py-10 text-slate-500 font-bold">찾을 수 없음</p>', hideSave: true };
                     setTimeout(() => { (s.history || []).forEach(h => window.addSowHistoryRow(h.parity, h.matingDate || '', h.expDate || '', h.date, h.weaningDate || '', h.total || '', h.born, h.weaned, h.move)); }, 100);
 
@@ -2188,6 +2200,10 @@
                         title: `<div class="flex items-center gap-2">모돈 상세 정보</div>`,
                         html: `<input type="hidden" id="s-dbid" value="${t}">
                         <div class="space-y-4">
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                <label for="s-entry-date" class="text-xs font-bold text-slate-600 block mb-1">모돈 입식 날짜</label>
+                                <input type="date" id="s-entry-date" value="${s.entryDate || ''}" class="w-full min-w-0 bg-transparent font-bold text-slate-800 text-sm">
+                            </div>
                             <div class="grid grid-cols-3 gap-2">
                                 <div class="bg-slate-50 p-2 rounded-xl"><label class="text-[9px] font-bold text-slate-500 block mb-0.5">관리 번호</label><input type="text" id="s-no" value="${s.sowNo}" class="w-full bg-transparent font-black text-slate-800 text-sm"></div>
                                 <div class="bg-slate-50 p-2 rounded-xl"><label class="text-[9px] font-bold text-slate-500 block mb-0.5">현재 산차</label><input type="number" id="s-parity" inputmode="numeric" value="${s.parity}" class="w-full bg-transparent font-black text-slate-800 text-sm"></div>
@@ -2207,14 +2223,15 @@
                             <div class="pt-2">
                                 <div class="flex justify-between items-center mb-2 px-1">
                                     <div class="flex flex-col"><h4 class="text-xs font-black text-slate-700 leading-none">생산 기록</h4><p class="text-[8px] font-bold text-slate-400 mt-1 uppercase">Production History</p></div>
-                                    <div class="flex gap-2"><button onclick="const mating = document.getElementById('s-mating').value; const mDateStr = mating ? mating.substring(5).replace('-', '/') : ''; const exp = mating ? utils.getExpectedFarrow(mating).substring(5).replace('-', '/') : ''; window.addSowHistoryRow(document.getElementById('s-parity').value, mDateStr, exp, '', '', '', '', '', '')" class="bg-slate-800 text-white p-1.5 rounded-lg hover:bg-slate-700 transition-colors active:scale-95"><i data-lucide="plus" class="w-4 h-4"></i></button></div>
+                                    <div class="flex gap-2"><button onclick="const mating = document.getElementById('s-mating').value; const exp = mating ? utils.getExpectedFarrow(mating) : ''; window.addSowHistoryRow(document.getElementById('s-parity').value, mating, exp, '', '', '', '', '', '')" class="bg-slate-800 text-white p-1.5 rounded-lg hover:bg-slate-700 transition-colors active:scale-95"><i data-lucide="plus" class="w-4 h-4"></i></button></div>
                                 </div>
                                 <div class="overflow-x-auto w-full no-scrollbar border border-slate-200 rounded-lg">
                                     <div class="min-w-max">
-                                        <div class="bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 px-2 py-2 text-[10px] font-black text-slate-500 text-center"><span class="w-12 shrink-0">산차</span><span class="w-16 shrink-0">종부일</span><span class="w-16 shrink-0">예상일</span><span class="w-16 shrink-0">분만일</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-12 shrink-0">이동</span><span class="w-12 shrink-0">이유</span><span class="w-8 shrink-0"></span></div>
+                                        <div class="bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 px-2 py-2 text-[10px] font-black text-slate-500 text-center"><span class="w-12 shrink-0">산차</span><span class="w-28 shrink-0">종부일 (연/월/일)</span><span class="w-28 shrink-0">예상일 (연/월/일)</span><span class="w-16 shrink-0">분만일</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-12 shrink-0">이동</span><span class="w-12 shrink-0">이유</span><span class="w-8 shrink-0"></span></div>
                                         <div id="sow-history-container" class="space-y-0 bg-slate-50"></div>
                                     </div>
                                 </div>
+                                ${(s.history || []).some(h => [h.matingDate, h.expDate].some(v => /^\d{1,2}[/-]\d{1,2}$/.test(String(v || '').trim()))) ? '<p class="text-[10px] text-slate-500 mt-2">기존 월/일 기록은 연도가 미기록되어 있습니다. 정확한 연도를 확인해 입력해 주세요.</p>' : ''}
                             </div>
                             ${deleteHtml}
                         </div>`
@@ -2261,10 +2278,12 @@
                 },
                 sow_detail: async () => {
                     const id = document.getElementById('s-dbid').value;
+                    const entryDateInput = document.getElementById('s-entry-date');
+                    if (!entryDateInput.reportValidity()) throw new Error('모돈 입식 날짜를 올바르게 입력하세요.');
                     const history = Array.from(document.querySelectorAll('.history-row')).map(row => ({
                         parity: parseInt(row.querySelector('.h-parity').value) || 0,
-                        matingDate: row.querySelector('.h-mating').value,
-                        expDate: row.querySelector('.h-exp').value,
+                        matingDate: utils.readSowHistoryDate(row.querySelector('.h-mating'), '종부일'),
+                        expDate: utils.readSowHistoryDate(row.querySelector('.h-exp'), '예상일'),
                         date: row.querySelector('.h-farrow').value,
                         weaningDate: row.querySelector('.h-weaning-date').value,
                         total: parseInt(row.querySelector('.h-total').value) || 0,
@@ -2276,6 +2295,7 @@
                         sowNo: document.getElementById('s-no').value,
                         parity: parseInt(document.getElementById('s-parity').value) || 0,
                         currentStatus: document.getElementById('s-status').value,
+                        entryDate: entryDateInput.value,
                         matingDate: document.getElementById('s-mating').value,
                         history
                     };
@@ -2292,8 +2312,8 @@
                         if (!recorded) {
                             history.push({
                                 parity: data.parity,
-                                matingDate: matingMMDD,
-                                expDate: utils.getExpectedFarrow(data.matingDate).substring(5).replace('-', '/'),
+                                matingDate: data.matingDate,
+                                expDate: utils.getExpectedFarrow(data.matingDate),
                                 date: '', weaningDate: '', total: 0, born: 0, weaned: '', move: ''
                             });
                             history.sort((a, b) => a.parity - b.parity);

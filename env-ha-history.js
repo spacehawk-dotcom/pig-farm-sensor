@@ -14,9 +14,8 @@
   const validBatch = id => /^[1-7]$/.test(String(id));
   const notify = () => document.dispatchEvent(new Event('winch-history-updated'));
   const save = value => {
-    token = value;
-    if (value) sessionStorage.setItem(TOKEN, JSON.stringify(value));
-    else sessionStorage.removeItem(TOKEN);
+    if (value) token = window.FarmHAAuth.save(value);
+    else { window.FarmHAAuth.clear(); token = null; }
   };
   const request = (url, options = {}) => fetch(url, {
     ...options, cache: 'no-store', signal: AbortSignal.timeout(15000)
@@ -86,17 +85,17 @@
         if (!response.ok) throw Error('HA 로그인 결과를 저장하지 못했습니다 (HTTP '+response.status+'). 다시 로그인하세요.');
         const data = await response.json();
         if (!data.access_token || !data.refresh_token || !Number.isFinite(data.expires_in)) throw Error('HA 로그인 응답 형식을 확인할 수 없습니다.');
-        save({ ...data, hassUrl: location.origin, clientId: location.origin + '/', expires: Date.now() + data.expires_in * 1000 });
+        token = window.FarmHAAuth.accept({ ...data, hassUrl: location.origin, clientId: location.origin + '/', expires: Date.now() + data.expires_in * 1000 });
         sessionStorage.removeItem(AUTH_ERROR);
       } else {
         authError = sessionStorage.getItem(AUTH_ERROR) || '';
-        const saved = JSON.parse(sessionStorage.getItem(TOKEN) || 'null');
+        const saved = window.FarmHAAuth.load(TOKEN);
         if (saved?.hassUrl === location.origin && saved?.clientId === location.origin + '/' && saved?.access_token && saved?.refresh_token) token = saved;
       }
     } catch (error) {
       authError = error.name === 'TimeoutError' || error instanceof TypeError ? 'HA 로그인 응답을 받지 못했습니다. Tailscale 연결을 확인한 뒤 다시 로그인하세요.' : error.message;
       token = null;
-      try { save(null); sessionStorage.setItem(AUTH_ERROR, authError); } catch {}
+      try { sessionStorage.setItem(AUTH_ERROR, authError); } catch {}
     }
     notify();
   })();
@@ -156,8 +155,14 @@
       return readApi('/api/history/period/' + encodeURIComponent(new Date(start).toISOString()) + '?' + query);
     },
     initialBatch: () => validBatch(batch) ? batch : null,
-    url: id => HA + PAGE + '?v=20261210-temperature-ha1' + (validBatch(id) ? '&batch=' + id : ''),
+    url: id => HA + PAGE + '?v=20261210-shared-login1' + (validBatch(id) ? '&batch=' + id : ''),
     getSignalHistory: id => getState(id).history,
-    logout() { save(null); states.clear(); notify(); }
+    async logout() {
+      const previous=token; save(null); states.clear(); notify();
+      window.FarmTemperature?.refresh();
+      if(previous?.refresh_token) {
+        try { await request('/auth/revoke',{method:'POST',body:new URLSearchParams({token:previous.refresh_token})}); } catch {}
+      }
+    }
   };
 })();
