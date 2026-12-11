@@ -69,6 +69,7 @@
   const model = {validateMap, currentRows, historyRows};
   if (typeof module !== 'undefined' && module.exports) {module.exports = model; return;}
   const transport = root.FarmWinchHistory;
+  if (!transport.local) return; // Public latest-value reader is installed separately.
   let mapping, mapPromise, timer, loading = false;
   let state = {status:'idle', rows:{}, error:'', checkedAt:null};
   function announce() {document.dispatchEvent(new Event('ha-temperature-updated'));}
