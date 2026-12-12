@@ -38,7 +38,7 @@
 
   <div id="root"></div>
 
-  <script src="/gestation-week.js?v=20261107"></script>
+  <script src="./gestation-week.js?v=20261107"></script>
   <!-- 여기서부터 React 코드를 브라우저가 실시간으로 해석합니다 -->
   <script type="text/babel" data-presets="env,react">
     /** @jsx React.createElement */
@@ -1518,17 +1518,17 @@
                             </div>
 
                             {/* 날짜 영역 */}
-                            <div className="flex flex-col gap-2 mt-1 px-1">
-                                <div className="flex items-center gap-3">
+                            <div className="grid grid-cols-3 gap-2 mt-1 px-1">
+                                <div className="flex flex-col items-center gap-2 min-w-0">
                                     <span className="text-[11px] font-black text-indigo-600 bg-indigo-100/70 border border-indigo-100 px-2 py-1 rounded-md w-[70px] text-center shadow-sm">시작</span>
                                     <span className="text-[14px] font-black text-slate-700">{medInfo.medStartDate.substring(5).replace('-', '/')}</span>
                                 </div>
-                                <div className="flex items-center gap-3">
-                                    <span className="text-[11px] font-black text-amber-700 bg-amber-50 border border-amber-100 px-2 py-1 rounded-md w-[70px] text-center shadow-sm">종료(이유)</span>
+                                <div className="flex flex-col items-center gap-2 min-w-0">
+                                    <span title="약제 투여 종료(이유)" className="text-[11px] font-black text-amber-700 bg-amber-50 border border-amber-100 px-2 py-1 rounded-md w-[70px] text-center shadow-sm">종료</span>
                                     <span className="text-[14px] font-black text-slate-700">{medInfo.medEndDate.substring(5).replace('-', '/')}</span>
                                 </div>
-                                <div className="flex items-center gap-3">
-                                    <span className="text-[11px] font-black text-rose-600 bg-rose-50 border border-rose-100 px-2 py-1 rounded-md w-[70px] text-center shadow-sm">종부 예정</span>
+                                <div className="flex flex-col items-center gap-2 min-w-0">
+                                    <span title="종부 예정" className="text-[11px] font-black text-rose-600 bg-rose-50 border border-rose-100 px-2 py-1 rounded-md w-[70px] text-center shadow-sm">예정</span>
                                     <span className="text-[14px] font-black text-rose-600">{medInfo.estMatingDate.substring(5).replace('-', '/')}</span>
                                 </div>
                             </div>

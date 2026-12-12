@@ -532,6 +532,22 @@
         return Object.values(sm).sort((a, b) => b.month.localeCompare(a.month));
       }, [sows]);
 
+      const getMonthlyFeedLabel = (type) => {
+        const label = String(type).trim();
+        const numberedBag = label.match(/^지대\s*([123])(?:호)?$/);
+        if (numberedBag) return `지대${numberedBag[1]}`;
+        if (label === '후보돈') return '후보돈 (벌크)';
+        if (label === '지대 후보돈') return '후보돈 (지대)';
+        if (['지대', '스페셜플러스', '지대 스페셜플러스'].includes(label)) return '스페셜';
+        if (['우유 사료', '지대 우유 사료'].includes(label)) return '우유';
+        return label;
+      };
+      const monthlyFeedDisplayOrder = ['육성', '젖돈', '임신', '포유', '후보돈 (벌크)', '후보돈 (지대)', '지대1', '지대2', '지대3', '스페셜', '우유'];
+      const getMonthlyFeedRank = (type) => {
+        const rank = monthlyFeedDisplayOrder.indexOf(getMonthlyFeedLabel(type));
+        return rank < 0 ? monthlyFeedDisplayOrder.length : rank;
+      };
+
       const monthlyFeedStats = useMemo(() => {
         const cy = new Date().getFullYear().toString(); const stats = {};
         for (let i = 1; i <= new Date().getMonth() + 1; i++) stats[`${cy}-${String(i).padStart(2,'0')}`] = { ym: `${cy}-${String(i).padStart(2,'0')}`, total: 0, types: {}, orders: [] };
@@ -545,7 +561,7 @@
           
           if (!r.isMock && String(bulkBin).includes('지대') && !String(type).includes('첨가제')) {
             const num = String(bulkBin).match(/\d+/); 
-            type = num ? `지대 ${num[0]}` : '지대';
+            type = num ? `지대 ${num[0]}` : (['지대 후보돈', '지대 우유 사료'].includes(bulkBin) ? bulkBin : '지대');
           }
           
           if (!stats[ym]) stats[ym] = { ym, total: 0, types: {}, orders: [] };
@@ -618,6 +634,14 @@
         });
         return stats;
       }, [accidents, wBatches, gBatches]);
+
+      const monthlyMortalityTotals = useMemo(() => Array.from({ length: 12 }, (_, i) => {
+        const mm = String(i + 1).padStart(2, '0');
+        const weaning = monthlyCategoryDeathStats['이유'][mm]?.total || 0;
+        const grower = monthlyCategoryDeathStats['육성'][mm]?.total || 0;
+        return { month: i + 1, weaning, grower, total: weaning + grower };
+      }), [monthlyCategoryDeathStats]);
+      const annualMortalityTotal = monthlyMortalityTotals.reduce((sum, row) => sum + row.total, 0);
 
       const monthlySettlementStats = useMemo(() => {
         const cy = new Date().getFullYear().toString(); 
@@ -761,7 +785,7 @@
             } else if (String(o.bulkBin).includes('지대')) { 
                 const n = String(o.bulkBin).match(/\d+/); 
                 bStr = n ? `${n[0]}` : '-'; 
-                if (!tStr.includes('첨가제')) tStr = '지대'; 
+                if (!tStr.includes('첨가제')) tStr = ['지대 후보돈', '지대 우유 사료'].includes(o.bulkBin) ? o.bulkBin : '지대';
             }
             return { 'No.': i+1, '입고 일시': rd, '사료 종류': tStr, '벌크통 번호': bStr, '주문량 (톤)': parseFloat(o.quantity||0).toFixed(1), '단위': o.unit||'톤' };
         });
@@ -799,7 +823,12 @@
             });
         });
         if(ed.length === 0) { showAlert("다운로드할 데이터가 없습니다."); return; }
-        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ed), "월간폐사도태"); XLSX.writeFile(wb, `성암농장_월간폐사도태.xlsx`); showToast("다운로드 완료");
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ed), "월간폐사도태");
+        const totals = monthlyMortalityTotals.map(row => ({ '월': `${row.month}월`, '이유(두)': row.weaning, '육성(두)': row.grower, '합계(두)': row.total }));
+        totals.push({ '월': '연간 누계', '이유(두)': monthlyMortalityTotals.reduce((sum, row) => sum + row.weaning, 0), '육성(두)': monthlyMortalityTotals.reduce((sum, row) => sum + row.grower, 0), '합계(두)': annualMortalityTotal });
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(totals), "월별합계");
+        XLSX.writeFile(wb, `성암농장_월간폐사도태.xlsx`); showToast("다운로드 완료");
       };
 
       if (loading) return <div className="flex items-center justify-center h-screen bg-slate-50"><p className="text-lg font-bold text-slate-500 animate-pulse">데이터베이스 연결 중...</p></div>;
@@ -947,13 +976,14 @@
                     <div className="flex overflow-x-auto gap-2 pb-2 snap-x no-scrollbar animate-[slideUp_0.2s_ease-out]">
                       {monthlyFeedStats.length === 0 ? <div className="w-full text-center py-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs font-bold text-slate-400">올해 기록된 사료 데이터가 없습니다.</div> : monthlyFeedStats.map(stat => {
                         const [yyyy, mm] = stat.ym.split('-');
-                        const typesArr = Object.entries(stat.types).sort((a, b) => b[1] - a[1]);
+                        const typesArr = Object.entries(stat.types).sort((a, b) =>
+                          getMonthlyFeedRank(a[0]) - getMonthlyFeedRank(b[0]) || a[0].localeCompare(b[0], 'ko'));
                         return (
                           <button key={stat.ym} type="button" onClick={() => setSelectedFeedMonth(stat)} className="min-w-[145px] bg-slate-50 border border-slate-200 hover:border-amber-400 hover:bg-amber-50/20 rounded-xl p-3 flex flex-col justify-between relative shadow-sm snap-start shrink-0 cursor-pointer transition-all active:scale-95 group outline-none appearance-none text-left">
                             <div className="flex justify-between items-center mb-2 w-full"><span className="text-[11px] font-black text-slate-500 group-hover:text-amber-700">{yyyy}년 {parseInt(mm)}월</span><TableIcon c="w-3.5 h-3.5 text-slate-300 group-hover:text-amber-500" /></div>
                             <div className="flex flex-col gap-1.5 flex-1 w-full">
                               {typesArr.length === 0 ? <span className="text-[10px] text-slate-400 text-center py-2 flex-1">주문내역 없음</span> : typesArr.map(([type, amount]) => (
-                                <div key={type} className="flex justify-between items-center bg-white px-1.5 py-1 rounded border border-slate-100"><span className="text-[10px] font-bold text-slate-600 truncate mr-2">{type}</span><span className="text-[11px] font-black text-slate-800 whitespace-nowrap">{amount.toFixed(1)} <span className="text-[9px] font-normal text-slate-400">톤</span></span></div>
+                                <div key={type} className="flex justify-between items-center bg-white px-1.5 py-1 rounded border border-slate-100"><span className="text-[10px] font-bold text-slate-600 truncate mr-2">{getMonthlyFeedLabel(type)}</span><span className="text-[11px] font-black text-slate-800 whitespace-nowrap">{amount.toFixed(1)} <span className="text-[9px] font-normal text-slate-400">톤</span></span></div>
                               ))}
                             </div>
                             <div className="border-t border-slate-200 mt-2.5 pt-1.5 flex justify-between items-center w-full"><span className="text-[10px] font-black text-amber-600">총합계</span><span className="text-[13px] font-black text-amber-700">{stat.total.toFixed(1)} <span className="text-[9px] font-normal text-amber-500">톤</span></span></div>
@@ -1044,6 +1074,13 @@
                               </tr>
                             );
                           })}
+                          <tr className="bg-amber-50 font-black text-amber-900 border-t-2 border-amber-200">
+                            <td className="p-3.5 text-center border-r border-amber-200">합계 (이유+육성)</td>
+                            {monthlyMortalityTotals.map(row => (
+                              <td key={row.month} className="p-2.5 text-center">{row.total} 두</td>
+                            ))}
+                            <td className="p-2.5 text-center border-l border-amber-200">{annualMortalityTotal} 두</td>
+                          </tr>
                         </tbody>
                       </table>
                     </div>
@@ -1294,7 +1331,7 @@
                           } else if (String(order.bulkBin).includes('지대')) { 
                               const n = String(order.bulkBin).match(/\d+/); 
                               binStr = n ? `${n[0]}` : '-'; 
-                              if (!typeStr.includes('첨가제')) typeStr = '지대'; 
+                              if (!typeStr.includes('첨가제')) typeStr = ['지대 후보돈', '지대 우유 사료'].includes(order.bulkBin) ? order.bulkBin : '지대';
                           }
                           return (
                             <tr key={idx} className="hover:bg-slate-50 transition-colors">

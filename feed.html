@@ -96,6 +96,10 @@
         const WEANING_BATCHES_COLLECTION_PATH = 'farms/sungamfarm/weaning';
         const GROWER_BATCHES_COLLECTION_PATH = 'farms/sungamfarm/grower';
 
+        // 기존 주문은 톤으로 저장되므로 지대 종류별 포장 중량으로 포 수를 복원합니다.
+        const getBagWeightKg = (bin) => ({ '지대 1': 10, '지대 후보돈': 25, '지대 우유 사료': 10 }[bin] || 20);
+        const getOrderBagCount = (order) => Math.round((parseFloat(order.quantity) || 0) * 1000 / getBagWeightKg(order.bulkBin));
+
         // --- 모달 헬퍼 컴포넌트 ---
         const CustomAlert = ({ message, onClose }) => (
             <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
@@ -188,6 +192,8 @@
             // 첨가제 추가 주문 입력 상태
             const [orderFishMeal, setOrderFishMeal] = useState('');       // 어분
             const [orderSpecialPlus, setOrderSpecialPlus] = useState(''); // 스페셜플러스
+            const [orderGilt, setOrderGilt] = useState(''); // 후보돈
+            const [orderMilkFeed, setOrderMilkFeed] = useState(''); // 우유 사료
 
             // 돈사별 지대 배치 메모 입력 상태 (자돈 A, B, C동)
             const [alloc, setAlloc] = useState({
@@ -419,7 +425,7 @@
             const dailyOrders = useMemo(() => {
                 const todayStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
                 const filtered = orders.filter(o => o.date.startsWith(todayStr));
-                const typeOrder = { '젖돈': 1, '육성': 2, '임신': 3, '포유': 4, '후보돈': 5, '첨가제': 6 };
+                const typeOrder = { '젖돈': 1, '육성': 2, '임신': 3, '포유': 4, '후보돈': 5, '우유 사료': 6, '첨가제': 7 };
                 return filtered.sort((a, b) => {
                     if (typeOrder[a.feedType] !== typeOrder[b.feedType]) return typeOrder[a.feedType] - typeOrder[b.feedType];
                     return b.date.localeCompare(a.date);
@@ -445,7 +451,7 @@
 
             // Computing sum statistics for today
             const dailySummaryStats = useMemo(() => {
-                const stats = { '젖돈': 0, '육성': 0, '임신': 0, '포유': 0, '후보돈': 0, '1호': 0, '2호': 0, '3호': 0, '어분': 0, '스페셜플러스': 0, 'total': 0 };
+                const stats = { '젖돈': 0, '육성': 0, '임신': 0, '포유': 0, '후보돈': 0, '1호': 0, '2호': 0, '3호': 0, '어분': 0, '스페셜플러스': 0, '후보돈 지대': 0, '우유 사료': 0, 'total': 0 };
                 
                 dailyOrders.forEach(order => {
                     const q = parseFloat(order.quantity) || 0;
@@ -457,6 +463,8 @@
                         else if (bin === '지대 3') stats['3호'] += q;
                         else if (bin === '지대 어분') stats['어분'] += q;
                         else if (bin === '지대 스페셜플러스') stats['스페셜플러스'] += q;
+                        else if (bin === '지대 후보돈') stats['후보돈 지대'] += q;
+                        else if (bin === '지대 우유 사료') stats['우유 사료'] += q;
                     } else {
                         if (stats[order.feedType] !== undefined) {
                             stats[order.feedType] += q;
@@ -475,6 +483,8 @@
                     '3호': parseFloat(stats['3호'].toFixed(3)),
                     '어분': parseFloat(stats['어분'].toFixed(3)),
                     '스페셜플러스': parseFloat(stats['스페셜플러스'].toFixed(3)),
+                    '후보돈 지대': parseFloat(stats['후보돈 지대'].toFixed(3)),
+                    '우유 사료': parseFloat(stats['우유 사료'].toFixed(3)),
                     'total': parseFloat(stats.total.toFixed(3))
                 };
             }, [dailyOrders]);
@@ -540,7 +550,18 @@
                 const nF2 = parseInt(netF2) || 0;
                 const nF3 = parseInt(netF3) || 0;
 
-                showConfirm(`재고 차감 및 확인된 최종 실주문량 1호(${nF1}포), 2호(${nF2}포), 3호(${nF3}포)를 당일 주문에 즉시 추가하시겠습니까?`, async () => {
+                const extraBagOrders = [
+                    { feedType: '후보돈', bulkBin: '지대 후보돈', bags: Number(orderGilt) },
+                    { feedType: '우유 사료', bulkBin: '지대 우유 사료', bags: Number(orderMilkFeed) }
+                ];
+                if (extraBagOrders.some(order => !Number.isSafeInteger(order.bags) || order.bags < 0)) {
+                    showAlert('후보돈·우유 사료 주문량은 0 이상의 정수(포)로 입력해 주세요.');
+                    return;
+                }
+                const extraSummary = extraBagOrders.filter(order => order.bags > 0)
+                    .map(order => `${order.feedType}(${order.bags}포)`).join(', ');
+
+                showConfirm(`재고 차감 및 확인된 최종 실주문량 1호(${nF1}포), 2호(${nF2}포), 3호(${nF3}포)${extraSummary ? ', ' + extraSummary : ''}를 당일 주문에 즉시 추가하시겠습니까?`, async () => {
                     try {
                         const batch = db.batch();
                         let count = 0;
@@ -622,6 +643,20 @@
                             count++;
                         }
 
+                        extraBagOrders.filter(order => order.bags > 0).forEach(order => {
+                            const ref = db.collection(FEED_ORDERS_COLLECTION_PATH).doc();
+                            batch.set(ref, {
+                                feedType: order.feedType,
+                                bulkBin: order.bulkBin,
+                                quantity: parseFloat((order.bags * getBagWeightKg(order.bulkBin) / 1000).toFixed(3)),
+                                unit: '톤',
+                                date: dateString,
+                                deliveryDate: calcDeliveryDate,
+                                isShared: false
+                            });
+                            count++;
+                        });
+
                         if (count > 0) {
                             await batch.commit();
                             showToast("✨ 실주문량 산출값 " + count + "건이 규격톤수로 변환되어 추가되었습니다!", "bg-emerald-600");
@@ -629,6 +664,8 @@
                             // 계산기 완료 시 인풋 상태 초기화
                             setOrderFishMeal('');
                             setOrderSpecialPlus('');
+                            setOrderGilt('');
+                            setOrderMilkFeed('');
                             setShowCalculator(false);
                         } else {
                             showAlert("실제 추가할 주문 수량이 존재하지 않습니다. (재고가 필요량보다 많거나 보정 후 0포가 됨)");
@@ -723,7 +760,7 @@
                 if (shareType === 'bag') {
                     text += `■ 지대 사료 주문\n`;
                     bagOrders.forEach((order) => {
-                        const bags = order.bulkBin === '지대 1' ? Math.round(parseFloat(order.quantity) * 100) : Math.round(parseFloat(order.quantity) * 50);
+                        const bags = getOrderBagCount(order);
                         const label = order.bulkBin.replace('지대 1', '1호').replace('지대 2', '2호').replace('지대 3', '3호').replace('지대 ', '');
                         text += `${label} ${bags}포\n`;
                     });
@@ -1208,7 +1245,7 @@
                                                 </table>
                                             </div>
 
-                                            {/* 어분 및 스페셜플러스 첨가제 추가 입력 섹션 */}
+                                            {/* 첨가제 및 추가 지대 사료 주문 */}
                                             {}
                                             <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200/60 space-y-3 shadow-inner">
                                                 <h4 className="text-xs font-black text-slate-700 flex items-center gap-1.5">
@@ -1217,7 +1254,7 @@
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-1.5">
                                                         <label className="text-xs font-bold text-slate-600 flex items-center gap-1">
-                                                            🐟 어분 주문량
+                                                            🐟 어분 주문량 <span className="text-[10px] text-slate-400 font-normal">(1포 20kg)</span>
                                                         </label>
                                                         <div className="flex gap-2">
                                                             <input 
@@ -1233,7 +1270,7 @@
                                                     </div>
                                                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-1.5">
                                                         <label className="text-xs font-bold text-slate-600 flex items-center gap-1">
-                                                            ✨ 스페셜플러스 주문량
+                                                            ✨ 스페셜플러스 주문량 <span className="text-[10px] text-slate-400 font-normal">(1포 20kg)</span>
                                                         </label>
                                                         <div className="flex gap-2">
                                                             <input 
@@ -1247,6 +1284,20 @@
                                                             <span className="flex items-center justify-center shrink-0 px-3 bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-600">포</span>
                                                         </div>
                                                     </div>
+                                                    {[
+                                                        { id: 'order-gilt', label: '후보돈 주문량', weight: 25, value: orderGilt, setValue: setOrderGilt },
+                                                        { id: 'order-milk-feed', label: '우유 사료 주문량', weight: 10, value: orderMilkFeed, setValue: setOrderMilkFeed }
+                                                    ].map(field => (
+                                                        <div key={field.id} className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-1.5">
+                                                            <label htmlFor={field.id} className="text-xs font-bold text-slate-600">{field.label} <span className="text-[10px] text-slate-400 font-normal">(1포 {field.weight}kg)</span></label>
+                                                            <div className="flex gap-2">
+                                                                <input id={field.id} type="number" min="0" step="1" value={field.value}
+                                                                    onChange={e => field.setValue(e.target.value)} placeholder="0"
+                                                                    className="w-full text-center py-2 bg-slate-50 border border-slate-200 focus:border-amber-500 focus:bg-white focus:outline-none font-black text-slate-900 rounded-lg shadow-inner" />
+                                                                <span className="flex items-center justify-center shrink-0 px-3 bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-600">포</span>
+                                                            </div>
+                                                        </div>
+                                                    ))}
                                                 </div>
                                             </div>
 
@@ -1367,7 +1418,7 @@
                                                 <tr><td className="p-2 bg-slate-50/50 font-sans font-semibold text-center">육성</td><td className="p-2 text-right font-bold text-emerald-600">{dailySummaryStats['육성'].toFixed(1)} 톤</td></tr>
                                                 <tr><td className="p-2 bg-slate-50/50 font-sans font-semibold text-center">임신</td><td className="p-2 text-right font-bold text-purple-600">{dailySummaryStats['임신'].toFixed(1)} 톤</td></tr>
                                                 <tr><td className="p-2 bg-slate-50/50 font-sans font-semibold text-center">포유</td><td className="p-2 text-right font-bold text-pink-600">{dailySummaryStats['포유'].toFixed(1)} 톤</td></tr>
-                                                <tr><td className="p-2 bg-slate-50/50 font-sans font-semibold text-center">후보돈</td><td className="p-2 text-right font-bold text-amber-600">{dailySummaryStats['후보돈'].toFixed(1)} 톤</td></tr>
+                                                <tr><td className="p-2 bg-slate-50/50 font-sans font-semibold text-center">후보돈 (벌크)</td><td className="p-2 text-right font-bold text-amber-600">{dailySummaryStats['후보돈'].toFixed(1)} 톤</td></tr>
                                                 
                                                 {/* 1, 2, 3호 지대 상시 표시 */}
                                                 <tr>
@@ -1388,6 +1439,19 @@
                                                         {dailySummaryStats['3호'].toFixed(3)} 톤 <span className="text-[10px] text-slate-500 font-normal">({Math.round(dailySummaryStats['3호'] * 50)}포)</span>
                                                     </td>
                                                 </tr>
+
+                                                {[
+                                                    { key: '후보돈 지대', label: '후보돈 (지대)', bin: '지대 후보돈' },
+                                                    { key: '우유 사료', label: '우유 사료 (지대)', bin: '지대 우유 사료' }
+                                                ].map(item => (
+                                                    <tr key={item.key}>
+                                                        <td className="p-2 bg-slate-50/50 font-sans font-semibold text-center">{item.label}</td>
+                                                        <td className="p-2 text-right font-bold text-amber-600">
+                                                            {getOrderBagCount({ bulkBin: item.bin, quantity: dailySummaryStats[item.key] })} 포
+                                                            <span className="text-[10px] text-slate-500 font-normal"> ({dailySummaryStats[item.key].toFixed(3)} 톤)</span>
+                                                        </td>
+                                                    </tr>
+                                                ))}
 
                                                 {/* 첨가제 선택 노출 */}
                                                 {dailySummaryStats['어분'] > 0 && (
@@ -1465,7 +1529,7 @@
                                                     bagOrders.map((order, index) => {
                                                         const rowNo = index + 1;
                                                         // DB 톤수를 실제 규격(지대1: 10kg=0.01t, 지대2/3: 20kg=0.02t)에 비추어 포대수로 역산 출력
-                                                        const bagsValue = order.bulkBin === '지대 1' ? Math.round(parseFloat(order.quantity) * 100) : Math.round(parseFloat(order.quantity) * 50);
+                                                        const bagsValue = getOrderBagCount(order);
                                                         return (
                                                             <tr key={order.id} className="hover:bg-slate-50 transition-all text-sm text-slate-800">
                                                                 <td className="p-3 text-center bg-slate-50/70 font-black border border-slate-300 text-slate-400">{rowNo}</td>
@@ -1679,7 +1743,7 @@
                                                     <div className="space-y-1 mt-1 flex-1 flex flex-col justify-end">
                                                         {cell.badges.map((badge, bIdx) => {
                                                             const isBag = badge.bin && badge.bin.startsWith('지대');
-                                                            const bagsVal = isBag ? (badge.bin === '지대 1' ? Math.round(badge.qty * 100) : Math.round(badge.qty * 50)) : 0;
+                                                            const bagsVal = isBag ? getOrderBagCount({ bulkBin: badge.bin, quantity: badge.qty }) : 0;
                                                             // 지대 사료인 경우 젖돈 대신 지대1, 2, 3으로 표시하고 포대 수량과 톤수가 함께 노출되도록 스타일링
                                                             const bgStyle = isBag ? 'bg-amber-50 text-amber-700 border-amber-200 font-bold' : (badgeColors[badge.type] || 'bg-slate-100 text-slate-700 border-slate-200');
                                                             
@@ -1757,7 +1821,7 @@
                                                         let binDisplay = order.bulkBin;
                                                         
                                                         if (isBag) {
-                                                            const bags = order.bulkBin === '지대 1' ? Math.round(parseFloat(order.quantity) * 100) : Math.round(parseFloat(order.quantity) * 50);
+                                                            const bags = getOrderBagCount(order);
                                                             qtyDisplay = `${bags} 포`;
                                                             binDisplay = order.bulkBin.replace('지대 1', '1호').replace('지대 2', '2호').replace('지대 3', '3호').replace('지대 ', '');
                                                         } else {
