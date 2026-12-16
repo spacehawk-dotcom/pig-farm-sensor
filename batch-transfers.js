@@ -8,35 +8,45 @@
     const sameBatch = (a, b) => a.stage === b.stage && String(a.batchId) === String(b.batchId);
     const clone = b => ({ ...b, penDetails: [...(b.penDetails || [])], penDates: (b.penDetails || []).map((_, i) => b.penDates?.[i] || ''), penIsResidual: (b.penDetails || []).map((_, i) => !!b.penIsResidual?.[i]), penIsSick: (b.penDetails || []).map((_, i) => !!b.penIsSick?.[i]) });
     function plan(sourceBatch, destinationBatch, source, destination, count, date, today) {
-        if (!sourceBatch || !destinationBatch) throw new Error('이동할 배치를 찾을 수 없습니다.');
-        if (![source, destination].every(p => ['weaning', 'grower'].includes(p.stage) && Number.isInteger(p.penIndex) && p.penIndex >= 0)) throw new Error('돈방을 확인하세요.');
-        const src = clone(sourceBatch), same = sameBatch(source, destination), dest = same ? src : clone(destinationBatch);
-        if (src.penDetails[source.penIndex] === undefined || dest.penDetails[destination.penIndex] === undefined || (same && source.penIndex === destination.penIndex)) throw new Error('서로 다른 돈방을 선택하세요.');
-        if (!Number.isInteger(count) || count <= 0 || count > Number(src.penDetails[source.penIndex])) throw new Error('이동 두수를 현재 두수 이내의 양의 정수로 입력하세요.');
+        const gestation = destination.stage === 'gestation';
+        if (gestation && (source.stage !== 'grower' || Number(source.batchId) !== 8)) throw new Error('후보사에서만 임신사로 이동할 수 있습니다.');
+        if (!sourceBatch || (!gestation && !destinationBatch)) throw new Error('이동할 배치를 찾을 수 없습니다.');
+        const pens = gestation ? [source] : [source, destination];
+        if (!pens.every(p => ['weaning', 'grower'].includes(p.stage) && Number.isInteger(p.penIndex) && p.penIndex >= 0)) throw new Error('돈방을 확인하세요.');
+        const src = clone(sourceBatch), same = sameBatch(source, destination), dest = gestation ? null : same ? src : clone(destinationBatch);
+        if (src.penDetails[source.penIndex] === undefined || (dest && dest.penDetails[destination.penIndex] === undefined) || (same && source.penIndex === destination.penIndex)) throw new Error('서로 다른 돈방을 선택하세요.');
+        const available = Number(src.penDetails[source.penIndex]);
+        if (!Number.isSafeInteger(available) || !Number.isSafeInteger(count) || count <= 0 || count > available) throw new Error('이동 두수를 현재 두수 이내의 양의 정수로 입력하세요.');
         if (day(date) === null || day(today) === null || date > today) throw new Error('이동 날짜는 오늘 또는 이전 날짜로 입력하세요.');
         const reasonDate = src.penDates[source.penIndex] || src.weaningDate || src.date || '';
         const age = day(reasonDate) === null ? null : day(date) - day(reasonDate) + (source.stage === 'grower' && Number(source.batchId) === 8 ? 1 : 20);
         if (age !== null && day(date) < day(reasonDate)) throw new Error('이동 날짜가 이유/입식 날짜보다 빠릅니다.');
-        const destDate = Number(dest.penDetails[destination.penIndex]) > 0 ? (dest.penDates[destination.penIndex] || dest.weaningDate || dest.date || '') : '';
-        const finalDate = destDate && reasonDate ? (destDate < reasonDate ? destDate : reasonDate) : destDate || reasonDate;
-        src.penDetails[source.penIndex] = Number(src.penDetails[source.penIndex]) - count;
+        src.penDetails[source.penIndex] = available - count;
         if (src.penDetails[source.penIndex] === 0) {
             src.penDates[source.penIndex] = '';
             src.penIsResidual[source.penIndex] = false;
             src.penIsSick[source.penIndex] = false;
         }
-        dest.penDetails[destination.penIndex] = Number(dest.penDetails[destination.penIndex]) + count;
-        dest.penDates[destination.penIndex] = finalDate;
-        if (!dest.weaningDate || (finalDate && finalDate < dest.weaningDate)) dest.weaningDate = finalDate;
+        if (dest) {
+            const destDate = Number(dest.penDetails[destination.penIndex]) > 0 ? (dest.penDates[destination.penIndex] || dest.weaningDate || dest.date || '') : '';
+            const finalDate = destDate && reasonDate ? (destDate < reasonDate ? destDate : reasonDate) : destDate || reasonDate;
+            dest.penDetails[destination.penIndex] = Number(dest.penDetails[destination.penIndex]) + count;
+            dest.penDates[destination.penIndex] = finalDate;
+            if (!dest.weaningDate || (finalDate && finalDate < dest.weaningDate)) dest.weaningDate = finalDate;
+        }
         const payload = b => ({ penDetails: b.penDetails, penDates: b.penDates,
             penIsResidual: b.penDetails.map((_, i) => !!b.penIsResidual[i]), penIsSick: b.penDetails.map((_, i) => !!b.penIsSick[i]),
             pigs: b.penDetails.reduce((sum, n) => sum + Number(n), 0), pens: b.penDetails.filter(n => n > 0).length,
             status: b.penDetails.some(n => n > 0) ? 'active' : 'empty', weaningDate: b.weaningDate || '' });
-        return { sameBatch: same, sourceData: payload(src), destinationData: payload(dest),
+        return { sameBatch: same, sourceData: payload(src), destinationData: dest ? payload(dest) : null,
             record: { kind: 'transfer', source, destination, count, date, age, reasonDate, createdAt: new Date().toISOString() } };
     }
     const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    const location = p => `${p.stage === 'weaning' ? '이유' : '육성'}${p.batchId} ${Number(p.penIndex) + 1}칸`;
+    const location = p => {
+        if (p.stage === 'gestation') return '후보돈(임신사)';
+        if (p.stage === 'grower' && Number(p.batchId) === 8) return `후보사-${Number(p.penIndex) + 1}번`;
+        return `${p.stage === 'weaning' ? '이유' : '육성'}${p.batchId} ${Number(p.penIndex) + 1}칸`;
+    };
     function rows(records, target) {
         return records.map(r => {
             const internal = r.kind === 'transfer' && sameBatch(r.source, r.destination);

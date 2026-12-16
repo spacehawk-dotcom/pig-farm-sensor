@@ -49,6 +49,9 @@
             .modal-animate { animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
             @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
             input, select, textarea { font-size: 16px !important; outline: none; }
+            #replacement-count { font-size: 30px !important; }
+            #replacement-count:focus { outline: 2px solid #2563eb; }
+            #status-grid > div > span { text-align: center; word-break: keep-all; }
             .pen-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; flex: 1; }
             .pen-box { aspect-ratio: 1; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; color: white; transition: all 0.2s; border: 1px solid rgba(0,0,0,0.05); position: relative; overflow: hidden; cursor: pointer; }
             .pen-empty { background-color: #f1f5f9; color: #cbd5e1; border: 1px dashed #cbd5e1; }
@@ -69,7 +72,7 @@
         <script src="ventilation.js?v=20261120-grower-age130"></script>
         <script src="ventilation-save-history.js?v=20261209-kunok-history"></script>
         <script src="stocking-cohorts.js?v=20261120"></script>
-        <script src="batch-transfers.js?v=20261120"></script>
+        <script src="batch-transfers.js?v=20261216-gestation"></script>
 </head>
     <body class="bg-slate-100 text-slate-900 min-h-screen pb-24">
         <!-- 상단 헤더 -->
@@ -849,9 +852,19 @@
                 db.collection(COLS.SHIPMENTS).onSnapshot(s => { state.shipments = s.docs.map(d => ({ dbId: d.id, ...d.data() })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); renderRecentShipments(); }, errLog);
                 db.collection(COLS.SHIPMENT_SUMMARIES).onSnapshot(s => { const summaries = {}; s.docs.forEach(d => summaries[d.id] = d.data()); state.shipmentSummaries = summaries; }, errLog);
                 db.collection(COLS.ACCIDENTS).onSnapshot(s => { state.accidents = s.docs.map(d => ({ dbId: d.id, ...d.data() })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); renderDailyAccidents(); }, errLog);
-                db.collection(COLS.HISTORY).onSnapshot(s => { state.historyList = s.docs.map(d => ({ date: d.id, ...d.data() })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); }, errLog);
+                db.collection(COLS.HISTORY).onSnapshot(s => {
+                    state.historyList = s.docs.map(d => ({ date: d.id, ...d.data() })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+                    const history = document.getElementById('replacement-history');
+                    if (history) history.innerHTML = replacementHistoryHtml();
+                }, errLog);
                 db.collection(COLS.WEANING_RECORDS).onSnapshot(s => { const records = {}; s.docs.forEach(d => records[d.id] = d.data()); state.weaningRecords = records; renderManualWeaning(); }, errLog);
                 db.collection(COLS.STOCKING_RECORDS).onSnapshot(s => { const records = {}; s.docs.forEach(d => records[d.id] = d.data()); state.stockingRecords = records; }, errLog);
+            }
+
+            // 첫 수기 저장 전까지만 기존 모돈 목록의 집계를 사용한다. 0두도 유효한 입력이다.
+            function replacementCount(stocks) {
+                const count = stocks.manualReplacement;
+                return Number.isSafeInteger(count) && count >= 0 ? count : state.sowCache.replacementCount;
             }
 
             let syncHistoryTimeout = null;
@@ -863,18 +876,23 @@
                         const todayStr = utils.getTodayStr(), weaningTotal = state.wBatches.reduce((s, b) => s + (b.pigs || 0), 0),
                               nursingSows = state.sowCache.nursingSows, avgPiglets = state.stocks.avgPiglets || 10, nursingPiglets = Math.floor(nursingSows * avgPiglets),
                               piglet = weaningTotal + nursingPiglets, grower = state.gBatches.filter(b => b.id !== 8).reduce((s, b) => s + (b.pigs || 0), 0),
-                              gilt_batch = state.gBatches.find(b => b.id === 8)?.pigs || 0, sow = state.sowCache.sowCount, replacement = state.sowCache.replacementCount, boar = Number(state.stocks.boar) || 0;
-                        const docSnap = await db.doc(`${COLS.STOCKS}/current`).get(), saved = docSnap.exists ? docSnap.data() : {};
-                        
-                        // 오늘 날짜의 기록이 이미 저장되어 있는지 확인
-                        const hasHistoryToday = state.historyList.some(h => h.date === todayStr);
-
-                        // 재고의 변동이 있거나, 아직 오늘 날짜로 기록된 히스토리가 없다면 무조건 저장
-                        if (!hasHistoryToday || saved.piglet !== piglet || saved.grower !== grower || saved.gilt_batch !== gilt_batch || saved.sow !== sow || saved.replacement !== replacement || saved.boar !== boar || saved.nursingPiglets !== nursingPiglets || saved.sow_pregnant !== state.sowCache.sowPregnantCount || saved.sow_nursing !== state.sowCache.nursingSows || saved.sow_weaning !== state.sowCache.sowWeaningCount || saved.sow_return !== state.sowCache.returnCount) {
-                            state.stocks = { ...state.stocks, piglet, grower, gilt_batch, sow, replacement, boar, nursingPiglets, sow_pregnant: state.sowCache.sowPregnantCount, sow_nursing: state.sowCache.nursingSows, sow_weaning: state.sowCache.sowWeaningCount, sow_return: state.sowCache.returnCount };
-                            await db.doc(`${COLS.STOCKS}/current`).set(state.stocks, { merge: true });
-                            await db.doc(`${COLS.HISTORY}/${todayStr}`).set({ stocks: state.stocks, updatedAt: new Date().toISOString() }, { merge: true });
-                        }
+                              gilt_batch = state.gBatches.find(b => b.id === 8)?.pigs || 0, sow = state.sowCache.sowCount;
+                        const current = db.doc(`${COLS.STOCKS}/current`);
+                        // 다른 화면에서 두수를 저장하는 동안 일일 집계가 이전 값을 덮어쓰지 않도록 한다.
+                        await db.runTransaction(async tx => {
+                            const saved = (await tx.get(current)).data() || {};
+                            // 이동 직후 다른 기기의 화면에 남은 후보사 두수로 되돌리지 않는다.
+                            const giltCount = saved.gilt_batch === gilt_batch ? gilt_batch
+                                : (await tx.get(db.doc(`${COLS.GROWER}/batch_8`))).data()?.pigs ?? gilt_batch;
+                            const totals = { piglet, grower, gilt_batch: giltCount, sow, replacement: replacementCount(saved),
+                                boar: Number(saved.boar ?? state.stocks.boar) || 0, nursingPiglets,
+                                sow_pregnant: state.sowCache.sowPregnantCount, sow_nursing: nursingSows,
+                                sow_weaning: state.sowCache.sowWeaningCount, sow_return: state.sowCache.returnCount };
+                            const today = state.historyList.find(h => h.date === todayStr);
+                            if (today?.stocks?.sow !== undefined && Object.keys(totals).every(key => saved[key] === totals[key])) return;
+                            tx.set(current, totals, { merge: true });
+                            tx.set(db.doc(`${COLS.HISTORY}/${todayStr}`), { stocks: { ...saved, ...totals }, updatedAt: new Date().toISOString() }, { merge: true });
+                        });
                     } catch (e) {
                         console.error("히스토리 저장 실패:", e);
                     }
@@ -893,10 +911,17 @@
                 state.stocks.nursingPiglets = nursingPiglets; state.stocks.piglet = weaningTotal + nursingPiglets;
                 state.stocks.grower = state.gBatches.filter(b => b.id !== 8).reduce((s, b) => s + (b.pigs || 0), 0);
                 state.stocks.gilt_batch = state.gBatches.find(b => b.id === 8)?.pigs || 0;
-                state.stocks.sow = state.sowCache.sowCount; state.stocks.replacement = state.sowCache.replacementCount;
+                state.stocks.sow = state.sowCache.sowCount; state.stocks.replacement = replacementCount(state.stocks);
                 state.stocks.boar = Number(state.stocks.boar) || 0;
                 document.getElementById('total-pigs-label').innerText = `총 재고: ${(state.stocks.sow + state.stocks.replacement + state.stocks.boar + state.stocks.piglet + state.stocks.grower + state.stocks.gilt_batch).toLocaleString()}두`;
-                const cards = [ { id: 'sow', l: '모돈', v: state.stocks.sow, a: 'sow_list' }, { id: 'rep', l: '후보돈', v: state.stocks.replacement, a: 'sow_list' }, { id: 'boar', l: '웅돈', v: state.stocks.boar, a: 'manual_stock' }, { id: 'piglet', l: '자돈', v: state.stocks.piglet, a: 'piglet_calc' }, { id: 'grower', l: '육성돈', v: state.stocks.grower, a: '' }, { id: 'gilt_batch', l: '후보사', v: state.stocks.gilt_batch, a: '' } ];
+                const cards = [
+                    { id: 'sow', l: '모돈', v: state.stocks.sow, a: 'sow_list' },
+                    { id: 'boar', l: '웅돈', v: state.stocks.boar, a: 'manual_stock' },
+                    { id: 'piglet', l: '자돈', v: state.stocks.piglet, a: 'piglet_calc' },
+                    { id: 'grower', l: '육성돈', v: state.stocks.grower, a: '' },
+                    { id: 'rep', l: '후보돈<br>(임신사)', v: state.stocks.replacement, a: 'replacement_stock' },
+                    { id: 'gilt_batch', l: '후보사', v: state.stocks.gilt_batch, a: '' }
+                ];
                 document.getElementById('status-grid').innerHTML = cards.map(x => `<div onclick="window.openModal('${x.a}', '${x.id}')" class="bg-white p-2 rounded-xl shadow-sm border border-slate-100 cursor-pointer h-24 flex flex-col justify-center items-center active:scale-95 transition-transform relative"><span class="text-[14px] font-black text-blue-600 tracking-tighter mb-0.5">${x.l}</span><p class="text-xl sm:text-2xl font-black text-slate-800 leading-none">${(x.v || 0).toLocaleString()}</p>${x.id === 'sow' ? `<button onclick="event.stopPropagation(); window.openModal('parity_distribution')" class="mt-1 text-[9px] font-black bg-blue-50 text-blue-600 px-2 py-0.5 rounded-md hover:bg-blue-100 active:scale-95 transition-all">산차별</button>` : ''}</div>`).join('');
                 if (typeof lucide !== 'undefined') lucide.createIcons(); saveDailyHistory();
             }
@@ -1225,13 +1250,24 @@
 
             window.startTransfer = (stage, batchId, penIndex) => {
                 const countInput = document.getElementById('m-transfer-count');
-                const count = parseInt(countInput?.value) || 0;
+                const count = Number(countInput?.value);
                 const b = (stage === 'weaning' ? state.wBatches : state.gBatches).find(x => String(x.id) === String(batchId));
                 if (!b) return;
                 const currentCount = b.penDetails[penIndex] || 0;
                 
-                if (count <= 0) { utils.showToast("이동할 두수를 1 이상 입력하세요."); return; }
+                if (!Number.isSafeInteger(count) || count <= 0) { utils.showToast("이동할 두수를 1 이상의 정수로 입력하세요."); return; }
                 if (count > currentCount) { utils.showToast("이동할 두수가 현재 두수보다 많습니다."); return; }
+                if (stage === 'grower' && Number(batchId) === 8) {
+                    const stock = document.getElementById('m-count'), penDate = document.getElementById('m-pen-date');
+                    const residual = document.getElementById('m-pen-residual');
+                    if (Number(stock.value) !== Number(currentCount) || penDate.value !== penDate.defaultValue ||
+                        residual.checked !== residual.defaultChecked || document.getElementById('m-acc-count').value) {
+                        utils.showToast('돈방 두수와 변경 사항을 먼저 저장한 뒤 이동하세요.');
+                        return;
+                    }
+                    window.openModal('transfer_gilt', { penIndex, count, currentCount: Number(currentCount) });
+                    return;
+                }
 
                 state.transfer = { active: true, src: { stage, batchId, penIndex, count } };
                 // 이동 모드에서는 접힌 돈사도 펼쳐 도착지 칸을 선택할 수 있게 한다.
@@ -1458,6 +1494,28 @@
                 } catch (e) { utils.showToast("실패: " + e.message); }
             };
 
+            function replacementHistoryHtml() {
+                // 임신사 후보돈 이력의 시작일만 제한한다. 이전 일일 재고는 총재고 계산에 사용한다.
+                const firstDate = '2026-12-16';
+                const rows = state.historyList.map(day => {
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(day.date) || day.date < firstDate) return '';
+                    // 과거 일일 재고는 날짜만 표시하고 수기 기록은 같은 날에도 저장별로 구분한다.
+                    const entries = Array.isArray(day.replacementEntries) && day.replacementEntries.length
+                        ? [...day.replacementEntries].reverse() : [{ count: day.stocks?.replacement }];
+                    return entries.map(entry => {
+                        if (!Number.isSafeInteger(entry?.count) || entry.count < 0) return '';
+                        const time = /^\d{2}:\d{2}$/.test(entry.time) ? entry.time : '';
+                        const from = Number.isInteger(entry.penIndex) && Number.isSafeInteger(entry.moved)
+                            ? `<small class="block text-indigo-600">후보사-${entry.penIndex + 1}번에서 +${entry.moved}두</small>` : '';
+                        return `<li class="flex justify-between items-center py-2 px-3 text-sm">
+                            <span class="text-slate-500">${day.date} ${time}${from}</span>
+                            <strong class="text-slate-800">${entry.count.toLocaleString()}두</strong>
+                        </li>`;
+                    }).join('');
+                }).join('');
+                return rows || '<li class="p-3 text-center text-sm text-slate-500">기록이 없습니다.</li>';
+            }
+
             window.modalRenderers = {
                 piglet_calc: () => {
                     const nursingSows = state.sowCache.nursingSows, avgPiglets = state.stocks.avgPiglets || 10, weaningTotal = state.wBatches.reduce((s, b) => s + (b.pigs || 0), 0);
@@ -1649,6 +1707,17 @@
                         </div>`, hideSave: true
                     };
                 },
+                replacement_stock: () => ({
+                    title: '후보돈(임신사)',
+                    html: `<div class="bg-blue-50 rounded-2xl p-4 text-center border border-blue-100">
+                        <label class="block text-sm font-bold text-blue-700 mb-2" for="replacement-count">현재 마릿수 (두)</label>
+                        <input id="replacement-count" type="number" inputmode="numeric" required min="0" step="1"
+                            value="${replacementCount(state.stocks)}" class="w-full text-center rounded-xl p-2 font-black text-blue-700">
+                    </div>
+                    <div><h3 class="text-sm font-bold text-slate-600 mb-2">마릿수 이력</h3>
+                        <ul id="replacement-history" class="max-h-[35vh] overflow-y-auto rounded-xl bg-white divide-y divide-slate-100">${replacementHistoryHtml()}</ul>
+                    </div>`
+                }),
                 manual_stock: (id) => {
                     const label = id === 'boar' ? '웅돈' : '재고', currentVal = state.stocks[id] || 0;
                     return {
@@ -1870,7 +1939,7 @@
                         accHistoryHtml = `<div class="mt-2 space-y-1.5 border-t border-amber-100 pt-2 w-full">${rows}${relevantAccidents.length > 3 ? '<p class="text-[8px] text-center text-amber-400 mt-1">최근 3건만 표시됨</p>' : ''}</div>`;
                     }
 
-                    let titleHtml = `${t.stage === 'weaning' ? '이유사' : '육성사'} ${b.id === 8 ? '후보사' : b.id + '배치'} - ${t.penIndex + 1}번`;
+                    let titleHtml = isGilt ? `후보사-${t.penIndex + 1}번` : `${isGrower ? '육성사' : '이유사'} ${b.id}배치 - ${t.penIndex + 1}번`;
                     if (isGrower) {
                         titleHtml = `<div class="flex items-center justify-between w-full pr-2"><span>${titleHtml}</span><div class="flex items-center gap-1.5 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100 mr-2 shrink-0"><label class="text-[11px] font-black text-rose-600 cursor-pointer" for="m-pen-residual">잔류</label><input id="m-pen-residual" type="checkbox" ${isResidual ? 'checked' : ''} class="w-4 h-4 rounded text-rose-600 accent-rose-600 cursor-pointer"></div></div>`;
                     }
@@ -1926,7 +1995,7 @@
                                 <label class="text-[11px] font-black text-indigo-700">이동할 두수</label>
                                 <div class="flex items-baseline gap-1"><input type="number" id="m-transfer-count" inputmode="numeric" placeholder="0" class="w-20 bg-white border border-indigo-200 rounded-lg text-center text-base font-black text-indigo-700 py-1.5 shadow-sm focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 outline-none transition-all"><span class="text-[11px] text-indigo-500 font-bold">두</span></div>
                             </div>
-                            <button onclick="window.startTransfer('${t.stage}', ${t.batchId}, ${t.penIndex})" class="w-full py-3 bg-indigo-600 text-white font-bold rounded-lg active:scale-95 transition-all text-sm shadow-sm flex justify-center items-center gap-2"><i data-lucide="move-right" class="w-4 h-4"></i> 이 칸의 돼지 이동하기</button>
+                            <button onclick="window.startTransfer('${t.stage}', ${t.batchId}, ${t.penIndex})" class="w-full py-3 bg-indigo-600 text-white font-bold rounded-lg active:scale-95 transition-all text-sm shadow-sm flex justify-center items-center gap-2"><i data-lucide="move-right" class="w-4 h-4"></i> ${isGilt ? '임신사' : '이 칸의 돼지 이동하기'}</button>
                         </div>`;
                     }
                     if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 50);
@@ -2078,7 +2147,6 @@
                     else if (f === '이유') { list = list.filter(s => (s.currentStatus === '이유' || !s.currentStatus) && !s.matingDate); title = '이유 모돈 목록'; }
                     else if (f === '포유') { list = list.filter(s => s.currentStatus === '포유'); title = '포유 모돈 목록'; }
                     else if (f === 'sow') { list = list.filter(isSow); title = '모돈 목록 (임신후보 포함)'; }
-                    else if (f === 'rep') { list = list.filter(s => s.parity === 0 && s.currentStatus !== '임신'); title = '후보돈 목록 (대기)'; }
 
                     if (f === '포유') {
                         const groups = {};
@@ -2249,6 +2317,21 @@
                         </div>`
                     };
                 },
+                transfer_gilt: ({ penIndex, count, currentCount }) => {
+                    const before = replacementCount(state.stocks);
+                    return {
+                        title: '임신사 이동 확인',
+                        html: `<div id="gilt-move" data-pen="${penIndex}" data-count="${count}" data-source="${currentCount}" data-before="${before}"
+                            class="bg-indigo-50 rounded-xl p-4 space-y-3 text-sm font-bold">
+                            <p class="text-center text-indigo-700 text-lg">${count}두 이동</p>
+                            <p class="flex justify-between">후보사-${penIndex + 1}번 <span>${currentCount}두 → ${currentCount - count}두</span></p>
+                            <p class="flex justify-between">후보돈(임신사) <span>${before}두 → ${before + count}두</span></p>
+                        </div>
+                        <label class="block text-sm font-bold text-slate-600">이동 날짜
+                            <input id="m-transfer-date" type="date" required value="${utils.getTodayStr()}" max="${utils.getTodayStr()}" class="w-full border rounded-lg p-3 mt-1">
+                        </label>`
+                    };
+                },
                 transfer_pen: (t) => {
                     const src = (t.src.stage === 'weaning' ? state.wBatches : state.gBatches).find(b => String(b.id) === String(t.src.batchId)), sC = src.penDetails[t.src.penIndex];
                     const defaultCount = t.src.count > 0 ? t.src.count : sC;
@@ -2259,6 +2342,33 @@
                     };
                 }
             };
+
+            function writeReplacement(writer, count, move = null) {
+                const date = utils.getTodayStr(), now = new Date();
+                const entry = { count, time: now.toTimeString().slice(0, 5), savedAt: now.toISOString() };
+                const changes = { manualReplacement: count, replacement: count };
+                if (move) {
+                    changes.gilt_batch = move.sourceData.pigs;
+                    entry.penIndex = move.record.source.penIndex;
+                    entry.moved = move.record.count;
+                    entry.moveDate = move.record.date;
+                }
+                if (!writer) {
+                    Object.assign(state.stocks, changes);
+                    let day = state.historyList.find(h => h.date === date);
+                    if (!day) {
+                        day = { date, stocks: { ...state.stocks } };
+                        state.historyList.unshift(day);
+                    }
+                    day.stocks = { ...day.stocks, ...changes };
+                    (day.replacementEntries ??= []).push(entry);
+                    return;
+                }
+                writer.update(db.doc(`${COLS.STOCKS}/current`), changes);
+                writer.set(db.doc(`${COLS.HISTORY}/${date}`), {
+                    stocks: changes, replacementEntries: firebase.firestore.FieldValue.arrayUnion(entry), updatedAt: entry.savedAt
+                }, { merge: true });
+            }
 
             // 저장 액션 로직
             window.saveActions = {
@@ -2280,6 +2390,26 @@
                     if (!isLocalEnv) {
                         await db.doc(`${COLS.STOCKS}/current`).update({ nursingPiglets, avgPiglets });
                     }
+                },
+                replacement_stock: async () => {
+                    const input = document.getElementById('replacement-count');
+                    const count = Number(input.value);
+                    if (!/^\d+$/.test(input.value) || !Number.isSafeInteger(count)) {
+                        input.focus();
+                        throw new Error('마릿수를 0 이상의 정수로 입력하세요.');
+                    }
+                    if (isLocalEnv) {
+                        writeReplacement(null, count);
+                        utils.showToast('임시 저장만 됐습니다. 서버 연결을 확인하세요.');
+                        return;
+                    }
+                    const before = Number(input.defaultValue);
+                    await db.runTransaction(async tx => {
+                        const current = await tx.get(db.doc(`${COLS.STOCKS}/current`));
+                        if (!current.exists || replacementCount(current.data()) !== before) throw new Error('후보돈 두수가 변경됐습니다. 다시 열어 확인하세요.');
+                        writeReplacement(tx, count);
+                    });
+                    utils.showToast(`후보돈(임신사) ${count.toLocaleString()}두 저장 완료`);
                 },
                 manual_stock: async () => {
                     const id = document.getElementById('m-stock-id').value, val = parseInt(document.getElementById('m-stock-val').value) || 0;
@@ -2518,6 +2648,39 @@
                         const col = stg === 'weaning' ? COLS.WEANING : COLS.GROWER;
                         await db.doc(`${col}/batch_${bId}`).update({ memo: document.getElementById('m-memo').value });
                     }
+                },
+                transfer_gilt: async () => {
+                    const data = document.getElementById('gilt-move').dataset;
+                    const penIndex = Number(data.pen), count = Number(data.count), before = Number(data.before);
+                    const source = { stage: 'grower', batchId: 8, penIndex };
+                    const date = document.getElementById('m-transfer-date').value;
+                    const plan = (batch, stocks) => {
+                        if (!stocks || Number(batch?.penDetails?.[penIndex]) !== Number(data.source) || replacementCount(stocks) !== before) {
+                            throw new Error('후보사 또는 임신사 두수가 변경됐습니다. 다시 열어 확인하세요.');
+                        }
+                        if (!Number.isSafeInteger(before + count)) throw new Error('이동 두수를 확인하세요.');
+                        return BatchTransfers.plan(batch, null, source, { stage: 'gestation' }, count, date, utils.getTodayStr());
+                    };
+                    if (isLocalEnv) {
+                        const batch = state.gBatches.find(b => b.id === 8);
+                        const result = plan(batch, state.stocks);
+                        Object.assign(batch, result.sourceData);
+                        (batch.localTransferRecords ||= []).push(result.record);
+                        writeReplacement(null, before + count, result);
+                        utils.showToast('이동이 임시 저장됐습니다. 서버 연결을 확인하세요.');
+                        return;
+                    }
+                    const batchRef = db.doc(`${COLS.GROWER}/batch_8`);
+                    const recordRef = batchRef.collection('transfer_records').doc();
+                    await db.runTransaction(async tx => {
+                        const batch = await tx.get(batchRef);
+                        const current = await tx.get(db.doc(`${COLS.STOCKS}/current`));
+                        const result = plan(batch.data(), current.data());
+                        tx.update(batchRef, result.sourceData);
+                        tx.set(recordRef, result.record);
+                        writeReplacement(tx, before + count, result);
+                    });
+                    utils.showToast(`임신사로 ${count}두 이동 완료 · 후보돈(임신사) ${before + count}두`);
                 },
                 transfer_pen: async () => {
                     const source = {stage: document.getElementById('m-src-stage').value, batchId: Number(document.getElementById('m-src-batch').value), penIndex: Number(document.getElementById('m-src-pen').value)};
