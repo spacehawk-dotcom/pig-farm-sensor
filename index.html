@@ -755,6 +755,10 @@
             };
 
             // --- 3. 데이터 로딩 및 동기화 ---
+            function latestNursingRecord(sow) {
+                return [...(sow.history || [])].sort((a, b) => b.parity - a.parity)[0];
+            }
+
             window.updateSowCache = () => {
                 const cache = { returnCount: 0, awaitingCount: 0, nursingCount: 0, nursingSows: 0, sowCount: 0, sowPregnantCount: 0, sowWeaningCount: 0, replacementCount: 0, expectedFarrowingMap: {}, weeklyNursingMap: {} };
                 const isSow = s => s.parity >= 1 || (s.parity === 0 && s.currentStatus === '임신');
@@ -780,11 +784,7 @@
                         }
                     }
                     if (status === '포유') {
-                        let farrowDate = '';
-                        if (s.history && s.history.length > 0) {
-                            const sortedHistory = [...s.history].sort((a, b) => b.parity - a.parity);
-                            farrowDate = sortedHistory[0].date;
-                        }
+                        const farrowDate = latestNursingRecord(s)?.date;
                         let wk = 'Unknown';
                         if (farrowDate) {
                             const parsedDate = utils.parseDate(farrowDate);
@@ -938,6 +938,49 @@
                 if (typeof lucide !== 'undefined') lucide.createIcons();
             }
 
+            function nursingWeanedCount(record) {
+                // 모돈 앱에서 분만 시 자동으로 채운 0은 아직 이유 두수를 입력하지 않은 상태다.
+                if (record?.move === 0 && !record.weaningDate && record.totalBorn != null) return '';
+                return record?.move ?? '';
+            }
+
+            function nursingAverages(records) {
+                function average(read) {
+                    let sum = 0, count = 0;
+                    for (const record of records) {
+                        const value = read(record);
+                        if (typeof value !== 'number' && typeof value !== 'string') continue;
+                        if (String(value).trim() === '') continue;
+                        const n = Number(value);
+                        if (!Number.isSafeInteger(n) || n < 0) continue;
+                        sum += n;
+                        count++;
+                    }
+                    return count ? (sum / count).toFixed(1) : '—';
+                }
+                return [
+                    ['산자수', average(r => r.total ?? r.totalBorn)],
+                    ['포유', average(r => r.born)]
+                ];
+            }
+
+            function nursingAverageHtml(records) {
+                return nursingAverages(records).map(([label, value]) => `
+                    <div class="text-center">
+                        <dt class="text-xs font-bold text-slate-600">평균 ${label}</dt>
+                        <dd class="text-lg font-black text-emerald-700 tabular-nums">${value}${value === '—' ? '' : '<span class="ml-0.5 text-xs">두</span>'}</dd>
+                    </div>`).join('');
+            }
+
+            window.updateNursingAverages = (list, input) => {
+                if (!input.matches('.n-total, .n-born')) return;
+                const records = Array.from(list.querySelectorAll('.nursing-row'), row => ({
+                    total: row.querySelector('.n-total').value,
+                    born: row.querySelector('.n-born').value
+                }));
+                document.getElementById('nursing-week-averages').innerHTML = nursingAverageHtml(records);
+            };
+
             function renderWeeklyNursing() {
                 const map = state.sowCache.weeklyNursingMap;
                 document.getElementById('weekly-nursing-list').innerHTML = Object.keys(map).sort().map(w => `<div onclick="window.openModal('nursing_week', '${w}')" class="w-[110px] bg-white p-4 rounded-2xl border border-${w === 'Unknown' ? 'slate' : 'emerald'}-100 shadow-sm cursor-pointer active:scale-95 flex flex-col justify-between relative overflow-hidden shrink-0 transition-transform"><div class="absolute top-0 left-0 w-1.5 h-full bg-${w === 'Unknown' ? 'slate' : 'emerald'}-400"></div><p class="text-[13px] font-black text-slate-500 mb-2 pl-1 leading-tight">${w === 'Unknown' ? '날짜 미상' : utils.getWeekOfMonth(w)}</p><div class="flex items-end justify-between pl-1"><p class="text-3xl font-black text-${w === 'Unknown' ? 'slate' : 'emerald'}-600">${map[w].length}<span class="text-sm font-bold text-${w === 'Unknown' ? 'slate' : 'emerald'}-400 ml-1">복</span></p><i data-lucide="chevron-right" class="w-4 h-4 text-${w === 'Unknown' ? 'slate' : 'emerald'}-200 mb-1"></i></div></div>`).join('') || `<div class="w-full p-4 bg-white rounded-2xl border-dashed border-2 border-slate-200 text-center text-xs text-slate-400 font-bold">도래 예정인 개체 없음</div>`;
@@ -951,7 +994,22 @@
                 if (sortedRecords.length === 0) {
                     container.innerHTML = `<div class="w-full text-center py-4 bg-white/50 border border-dashed border-blue-200 rounded-xl text-xs font-bold text-blue-400">직접 기록된 이유 성적이 없습니다.</div>`;
                 } else {
-                    container.innerHTML = sortedRecords.map(st => `<div onclick="window.openModal('weaning_record', '${st.date}')" class="min-w-[120px] bg-white border border-blue-200 rounded-xl p-3 flex flex-col justify-center relative shadow-sm snap-start shrink-0 cursor-pointer hover:border-blue-400 active:scale-95 transition-all"><span class="text-[11px] font-black text-slate-500 mb-2">${(st.date || '').substring(5).replace('-', '/')} 이유</span><div class="flex flex-col gap-1.5"><div class="flex justify-between items-center bg-slate-50 px-1.5 py-1 rounded"><span class="text-[10px] font-bold text-slate-500">모돈</span><span class="text-[13px] font-black text-slate-800">${st.sowCount || 0}<span class="text-[9px] font-normal ml-0.5">복</span></span></div><div class="flex justify-between items-center bg-blue-100/50 px-1.5 py-1 rounded border border-blue-100"><span class="text-[10px] font-bold text-blue-600">이유</span><span class="text-[14px] font-black text-blue-700">${st.totalWeaned || 0}<span class="text-[9px] font-normal ml-0.5">두</span></span></div></div></div>`).join('');
+                    container.innerHTML = sortedRecords.map(st => {
+                        const sows = Number(st.sowCount), weaned = Number(st.totalWeaned);
+                        const average = Number.isSafeInteger(sows) && sows > 0 && Number.isSafeInteger(weaned) && weaned >= 0 && String(st.totalWeaned ?? '').trim() !== ''
+                            ? (weaned / sows).toFixed(1) : null;
+                        return `<div onclick="window.openModal('weaning_record', '${st.date}')" class="min-w-[120px] bg-white border border-blue-200 rounded-xl p-3 flex flex-col justify-center relative shadow-sm snap-start shrink-0 cursor-pointer hover:border-blue-400 active:scale-95 transition-all">
+                            <span class="text-[11px] font-black text-slate-500 mb-2">${(st.date || '').substring(5).replace('-', '/')} 이유</span>
+                            <div class="flex flex-col gap-1.5">
+                                <div class="flex justify-between items-center bg-slate-50 px-1.5 py-1 rounded"><span class="text-[10px] font-bold text-slate-500">모돈</span><span class="text-[13px] font-black text-slate-800">${st.sowCount || 0}<span class="text-[9px] font-normal ml-0.5">복</span></span></div>
+                                <div class="flex justify-between items-center bg-blue-100/50 px-1.5 py-1 rounded border border-blue-100"><span class="text-[10px] font-bold text-blue-600">이유</span><span class="text-[14px] font-black text-blue-700">${st.totalWeaned || 0}<span class="text-[9px] font-normal ml-0.5">두</span></span></div>
+                            </div>
+                            <div class="mt-2 border-t border-blue-100 pt-2 text-center">
+                                <div class="text-[11px] font-bold text-slate-600">평균 이유두수</div>
+                                <div class="text-lg font-black text-blue-700 tabular-nums">${average === null ? '—' : average + '<span class="ml-0.5 text-xs">두</span>'}</div>
+                            </div>
+                        </div>`;
+                    }).join('');
                 }
                 if (typeof lucide !== 'undefined') lucide.createIcons();
             }
@@ -1315,7 +1373,7 @@
             };
 
             window.renderSowNursingRowHTML = (s) => {
-                const lastH = (s.history && s.history.length > 0) ? [...s.history].sort((a, b) => b.parity - a.parity)[0] : null;
+                const lastH = latestNursingRecord(s);
                 const matingFormatted = s.matingDate ? s.matingDate.substring(5).replace('-', '/') : '-';
                 const expDate = s.matingDate ? utils.getExpectedFarrow(s.matingDate) : '';
                 const expFormatted = expDate ? expDate.substring(5).replace('-', '/') : '-';
@@ -1330,9 +1388,9 @@
                     else weaningFormatted = lastH.weaningDate;
                 }
                 const bornCount = (lastH && lastH.born !== undefined) ? lastH.born : '';
-                const weanTotalCount = (lastH && lastH.total !== undefined) ? lastH.total : '';
+                const weanTotalCount = lastH?.total ?? lastH?.totalBorn ?? '';
                 const moveCount = (lastH && lastH.weaned !== undefined) ? lastH.weaned : '';
-                const weanCount = (lastH && lastH.move !== undefined) ? lastH.move : '';
+                const weanCount = nursingWeanedCount(lastH);
                 const inpNum = "w-full bg-white border border-slate-200 shadow-sm rounded-lg py-1.5 text-[12px] font-black text-center outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 transition-all";
                 const inpTxt = "w-full bg-white border border-slate-200 shadow-sm rounded-lg py-1.5 text-[12px] font-bold text-center outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 transition-all";
                 const wrp = "shrink-0 px-0.5 text-center flex items-center justify-center";
@@ -1375,7 +1433,11 @@
                 }
                 
                 try {
-                    if (isLocalEnv) state.sowList[sowIdx].history = history;
+                    if (isLocalEnv) {
+                        state.sowList[sowIdx].history = history;
+                        window.updateSowCache();
+                        renderWeeklyNursing();
+                    }
                     else await db.collection(COLS.SOWS).doc(dbId).update({ history });
                     utils.showToast(`${sow.sowNo}번 기록 임시 저장 완료!`);
                 } catch (e) { utils.showToast("저장 실패: " + e.message); }
@@ -1794,7 +1856,7 @@
                 nursing_week: (weekKey) => {
                     const map = state.sowCache.weeklyNursingMap, sows = map[weekKey] || [];
                     sows.sort((a, b) => {
-                        const getD = (x) => x.history && x.history.length > 0 ? [...x.history].sort((m, n) => n.parity - m.parity)[0].date : '';
+                        const getD = (x) => latestNursingRecord(x)?.date || '';
                         return String(getD(a)).localeCompare(String(getD(b)));
                     });
                     const listHtml = sows.map(s => window.renderSowNursingRowHTML(s)).join('');
@@ -1808,9 +1870,12 @@
                                     <span class="w-8 shrink-0 flex justify-center"><input type="checkbox" id="n-select-all" onclick="window.toggleSelectAllNursing(this.checked)" class="w-4 h-4 rounded text-emerald-600 accent-emerald-600 cursor-pointer"></span>
                                     <span class="w-14 shrink-0">번호</span><span class="w-10 shrink-0">산차</span><span class="w-14 shrink-0">종부일</span><span class="w-14 shrink-0">예상일</span><span class="w-16 shrink-0">분만일</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-14 shrink-0">이동</span><span class="w-14 shrink-0">이유</span><span class="w-12 shrink-0">저장</span>
                                 </div>
-                                <div class="bg-slate-50 flex flex-col divide-y divide-slate-100">${listHtml || '<div class="text-center py-10 text-slate-400 font-bold text-xs bg-white w-full border border-dashed border-slate-200 rounded-xl">해당 주차 20일령 도래 개체 없음</div>'}</div>
+                                <div class="bg-slate-50 flex flex-col divide-y divide-slate-100" oninput="window.updateNursingAverages(this, event.target)">${listHtml || '<div class="text-center py-10 text-slate-400 font-bold text-xs bg-white w-full border border-dashed border-slate-200 rounded-xl">해당 주차 20일령 도래 개체 없음</div>'}</div>
                             </div>
                         </div>
+                        <dl id="nursing-week-averages" aria-label="주차별 복당 평균" aria-live="polite" class="grid grid-cols-2 divide-x divide-emerald-200 rounded-xl border border-emerald-100 bg-emerald-50 py-3 mb-3">
+                            ${nursingAverageHtml(sows.map(latestNursingRecord).filter(Boolean))}
+                        </dl>
                         ${sows.length > 0 ? `<button onclick="window.completeSelectedSowsCycle()" class="w-full py-4 bg-emerald-600 text-white rounded-2xl font-black shadow-lg flex justify-center items-center gap-2 active:scale-95 transition-all mb-2"><i data-lucide="check-circle" class="w-5 h-5"></i> 선택 모돈 분만/이유 완료 처리 (산차+1, 이유)</button>` : ''}`, hideSave: true
                     };
                 },
