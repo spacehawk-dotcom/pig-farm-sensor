@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11564e">
+<title>이력제 신고 · 성암농장</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;color:#183632;background:#f2f6f5;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+body,h1,p{margin:0}button,input,a{font:inherit;color:inherit}button,input{border:1px solid #d4e1df;background:white;border-radius:10px;min-height:40px;cursor:pointer}button{font-size:14px;font-weight:700;padding:0 12px}button:hover:not(:disabled){background:#eff9f7}button:disabled{opacity:.36;cursor:default}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #eaa932}
+main,header>div{width:min(100% - 28px,730px);margin:auto}
+header{background:#104e48;color:white}header>div,.controls,.step,.brand,a,.period{display:flex;align-items:center;gap:10px}
+header>div,.controls,.period{justify-content:space-between}header>div{padding:19px 0}
+a{text-decoration:none;font-size:13px;gap:3px;color:#cbefeb;font-weight:700;min-height:40px}
+.brand>svg{background:#ffffff21;border-radius:13px;padding:9px;width:44px;height:44px}
+svg{width:20px;height:20px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+h1{font-size:22px;line-height:1.35}.brand p{font-size:12px;color:#c6e7de;letter-spacing:.06em}
+main{padding:18px 0 35px}.controls{margin-bottom:14px}.step{gap:6px}.step button{width:40px;padding:0}input{max-width:160px;min-width:0;padding:0 8px;font-size:15px;font-weight:bold;text-align:center}.actions{display:flex;gap:6px}
+.sheet,.note,details{border:1px solid #dbe6e3;background:white;border-radius:16px;overflow:hidden}
+.sheet{box-shadow:0 3px 8px #1a383009}
+.period{padding:13px 16px;font-size:13px;color:#486662;flex-wrap:wrap}.period strong{color:#165d54}
+table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}th,td{text-align:right;font-size:15px;padding:10px 16px;border-top:1px solid #e9f0ee;line-height:1.35}
+th:first-child{width:32%;text-align:left}thead th{color:#48625f;background:#f8faf9;font-size:14px;vertical-align:middle}
+thead small{display:block;font-size:11px;margin-top:3px;font-weight:500}
+tr th:nth-child(3),td:nth-child(3){background:#edf9f5;color:#075d50;font-weight:800}
+thead tr th:nth-child(3){background:#d6f1e8}tr th:last-child{width:19%}
+tbody th{font-weight:600}td{font-weight:650}tbody tr.group th{background:#e7eeec;color:#415f59;width:auto;font-size:12px;padding-block:7px;font-weight:800}
+.total th,.total td{font-weight:850;font-size:17px;color:#15483f;padding-block:13px}
+td:last-child{font-size:13px;font-weight:700;color:#69807d}
+td.up:last-child{color:#1760ba}td.down:last-child{color:#b74534}
+.unit{font-size:11px;font-weight:500;color:#58706b;margin-left:4px}
+.age{font-size:12px;color:#526c67;white-space:nowrap;font-weight:500}
+@media(max-width:380px){.age{display:block;font-size:11px}}
+.note,details{margin-top:12px;padding:13px 16px;font-size:13px;color:#49625f;line-height:1.65}
+.note{background:#fffbef;border-color:#eee2c3;color:#775416}.note p+p,details p{margin-top:6px}summary{font-weight:bold;cursor:pointer}
+#message{font-size:14px;line-height:1.6;text-align:center;padding:30px 10px}.save{margin:10px 6px 0 0;background:#11564e;color:white}.save:hover:not(:disabled){background:#0c423e}
+footer{text-align:center;font-size:12px;color:#526c67;line-height:1.6;padding-top:17px}
+@media(max-width:520px){
+main,header>div{width:calc(100% - 20px)}.controls{gap:4px}.step,.actions{gap:4px}input{width:133px;padding-inline:3px;font-size:14px}.actions button{padding:0 9px;font-size:13px}
+th,td{padding:10px 7px;font-size:14px}th:first-child{width:33%;padding-left:10px}thead th{font-size:13px}td:last-child{font-size:12px}.total th,.total td{font-size:15px}.period{font-size:12px;padding:11px;gap:4px}.unit{margin-left:2px;font-size:10px}thead small{font-size:10px}.note,details{padding:11px 12px}
+}
+@media(max-width:365px){.controls{flex-wrap:wrap}.step button{width:34px}input{width:118px}.actions button{padding:0 6px}th,td{padding-inline:4px;font-size:13px}.unit{display:block}th:first-child{padding-left:7px}}
+</style>
+<script defer src="feed-weights.js?v=20261217"></script>
+<script defer src="trace-month.js?v=20261217d"></script>
+<script defer src="trace-source.js?v=20261217"></script>
+<script defer src="trace-app.js?v=20261217"></script>
+</head>
+<body>
+<header><div>
+<div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 14l3 3 5-6"/></svg><div><p>성암농장</p><h1>이력제 신고</h1></div></div>
+<a href="admin.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>앱 목록</a>
+</div></header>
+<main>
+<div class="controls">
+<div class="step">
+<button id="prev" aria-label="이전 달"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+<input type="month" id="month" aria-label="비교 기준월" min="2020-02">
+<button id="next" aria-label="다음 달"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+</div>
+<div class="actions"><button id="today">이번 달</button><button id="refresh" aria-label="새로고침" title="새로고침"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button></div>
+</div>
+<div id="message" role="status">월별 기록을 불러오는 중입니다.</div>
+<div id="result"></div>
+<details><summary>집계 기준</summary>
+<p>실 모돈과 웅돈은 기준일의 재고입니다. 후보돈은 임신사 후보돈과 후보사 두수를 더합니다. 자돈에는 포유 모돈 수와 평균 포유두수로 계산한 추정치가 포함됩니다.</p>
+<p>이유일은 20일령으로 계산합니다. 자돈은 60일령까지, 육성돈은 61~120일령, 비육돈은 121일령부터입니다.</p>
+<p>교배와 분만은 모돈 생산 기록, 이유는 주간 이유 성적, 출하는 실제 출하 기록을 합산합니다. 총사료는 입고 예정일 기준이며 날짜가 없으면 주문일을 사용합니다. 미전송 주문은 제외합니다.</p>
+<p>월말 저장본은 한국 시간 기준 말일 재고와 월간 실적입니다. 복원본은 말일의 일일 재고와 현재 남은 생산 기록으로 다시 집계한 값입니다.</p>
+</details>
+<footer>신고 준비용 집계표입니다. 이력제 사이트로 자동 전송되지 않습니다.</footer>
+</main>
+</body>
+</html>

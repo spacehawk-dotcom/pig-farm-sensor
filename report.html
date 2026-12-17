@@ -16,6 +16,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 
   <script src="sow-productivity.js?v=20261008"></script>
+  <script src="feed-weights.js?v=20261217"></script>
 
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
@@ -405,7 +406,7 @@
         unsubs.push(db.collection(GROWER_PATH).onSnapshot(s => setGBatches(s.docs.map(doc => ({ id: doc.data().id || parseInt(doc.id.replace('batch_', '')), ...doc.data() })))));
         unsubs.push(db.collection(WEANING_PATH).onSnapshot(s => setWBatches(s.docs.map(doc => ({ id: doc.data().id || parseInt(doc.id.replace('batch_', '')), ...doc.data() })))));
         unsubs.push(db.collection(ACCIDENTS_PATH).onSnapshot(s => setAccidents(s.docs.map(doc => ({ id: doc.id, ...doc.data() })))));
-        unsubs.push(db.collection(FEEDS_COLLECTION_PATH).onSnapshot(s => setFeedRecords(s.docs.map(doc => doc.data()))));
+        unsubs.push(db.collection(FEEDS_COLLECTION_PATH).onSnapshot(s => setFeedRecords(s.docs.map(doc => FeedWeights.normalizeOrder(doc.data())))));
         unsubs.push(db.collection('pig_onepass_batches').onSnapshot(s => setOnepassBatches(s.docs.map(doc => doc.data()))));
 
         return () => unsubs.forEach(unsub => unsub());
@@ -532,6 +533,12 @@
         return Object.values(sm).sort((a, b) => b.month.localeCompare(a.month));
       }, [sows]);
 
+      const bagFeedType = bin => ({
+        '지대 후보돈': '지대 후보돈', '지대 우유 사료': '지대 우유 사료',
+        '지대 어분': '어분', '지대 스페셜플러스': '스페셜플러스'
+      }[bin] || '지대');
+      const feedTonFormat = new Intl.NumberFormat('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 3, useGrouping: false });
+      const formatFeedTons = value => feedTonFormat.format(value || 0);
       const getMonthlyFeedLabel = (type) => {
         const label = String(type).trim();
         const numberedBag = label.match(/^지대\s*([123])(?:호)?$/);
@@ -561,7 +568,7 @@
           
           if (!r.isMock && String(bulkBin).includes('지대') && !String(type).includes('첨가제')) {
             const num = String(bulkBin).match(/\d+/); 
-            type = num ? `지대 ${num[0]}` : (['지대 후보돈', '지대 우유 사료'].includes(bulkBin) ? bulkBin : '지대');
+            type = num ? `지대 ${num[0]}` : bagFeedType(bulkBin);
           }
           
           if (!stats[ym]) stats[ym] = { ym, total: 0, types: {}, orders: [] };
@@ -785,11 +792,11 @@
             } else if (String(o.bulkBin).includes('지대')) { 
                 const n = String(o.bulkBin).match(/\d+/); 
                 bStr = n ? `${n[0]}` : '-'; 
-                if (!tStr.includes('첨가제')) tStr = ['지대 후보돈', '지대 우유 사료'].includes(o.bulkBin) ? o.bulkBin : '지대';
+                if (!tStr.includes('첨가제')) tStr = bagFeedType(o.bulkBin);
             }
-            return { 'No.': i+1, '입고 일시': rd, '사료 종류': tStr, '벌크통 번호': bStr, '주문량 (톤)': parseFloat(o.quantity||0).toFixed(1), '단위': o.unit||'톤' };
+            return { 'No.': i+1, '입고 일시': rd, '사료 종류': tStr, '벌크통 번호': bStr, '주문량 (톤)': Number(formatFeedTons(o.quantity)), '단위': o.unit||'톤' };
         });
-        ed.push({ 'No.': '합계', '입고 일시': '', '사료 종류': '', '벌크통 번호': '', '주문량 (톤)': parseFloat(mStat.total||0).toFixed(1), '단위': '톤' });
+        ed.push({ 'No.': '합계', '입고 일시': '', '사료 종류': '', '벌크통 번호': '', '주문량 (톤)': Number(formatFeedTons(mStat.total)), '단위': '톤' });
         const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ed), "사료입고내역"); XLSX.writeFile(wb, `성암농장_사료입고내역_${mStat.ym}.xlsx`); showToast("다운로드 완료");
       };
 
@@ -983,10 +990,10 @@
                             <div className="flex justify-between items-center mb-2 w-full"><span className="text-[11px] font-black text-slate-500 group-hover:text-amber-700">{yyyy}년 {parseInt(mm)}월</span><TableIcon c="w-3.5 h-3.5 text-slate-300 group-hover:text-amber-500" /></div>
                             <div className="flex flex-col gap-1.5 flex-1 w-full">
                               {typesArr.length === 0 ? <span className="text-[10px] text-slate-400 text-center py-2 flex-1">주문내역 없음</span> : typesArr.map(([type, amount]) => (
-                                <div key={type} className="flex justify-between items-center bg-white px-1.5 py-1 rounded border border-slate-100"><span className="text-[10px] font-bold text-slate-600 truncate mr-2">{getMonthlyFeedLabel(type)}</span><span className="text-[11px] font-black text-slate-800 whitespace-nowrap">{amount.toFixed(1)} <span className="text-[9px] font-normal text-slate-400">톤</span></span></div>
+                                <div key={type} className="flex justify-between items-center bg-white px-1.5 py-1 rounded border border-slate-100"><span className="text-[10px] font-bold text-slate-600 truncate mr-2">{getMonthlyFeedLabel(type)}</span><span className="text-[11px] font-black text-slate-800 whitespace-nowrap">{formatFeedTons(amount)} <span className="text-[9px] font-normal text-slate-400">톤</span></span></div>
                               ))}
                             </div>
-                            <div className="border-t border-slate-200 mt-2.5 pt-1.5 flex justify-between items-center w-full"><span className="text-[10px] font-black text-amber-600">총합계</span><span className="text-[13px] font-black text-amber-700">{stat.total.toFixed(1)} <span className="text-[9px] font-normal text-amber-500">톤</span></span></div>
+                            <div className="border-t border-slate-200 mt-2.5 pt-1.5 flex justify-between items-center w-full"><span className="text-[10px] font-black text-amber-600">총합계</span><span className="text-[13px] font-black text-amber-700">{formatFeedTons(stat.total)} <span className="text-[9px] font-normal text-amber-500">톤</span></span></div>
                           </button>
                         );
                       })}
@@ -1331,15 +1338,15 @@
                           } else if (String(order.bulkBin).includes('지대')) { 
                               const n = String(order.bulkBin).match(/\d+/); 
                               binStr = n ? `${n[0]}` : '-'; 
-                              if (!typeStr.includes('첨가제')) typeStr = ['지대 후보돈', '지대 우유 사료'].includes(order.bulkBin) ? order.bulkBin : '지대';
+                              if (!typeStr.includes('첨가제')) typeStr = bagFeedType(order.bulkBin);
                           }
                           return (
                             <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                              <td className="p-2 bg-slate-100 border border-slate-300 font-black text-center text-slate-400">{idx + 2}</td><td className="p-2 border border-slate-300 text-center font-sans">{actualReceiptDate}</td><td className="p-2 border border-slate-300 text-center font-sans font-black text-slate-900">{typeStr}</td><td className="p-2 border border-slate-300 text-center text-amber-700 font-black">{binStr}</td><td className="p-2 border border-slate-300 text-right font-black font-sans text-slate-950">{parseFloat(order.quantity || 0).toFixed(1)}</td><td className="p-2 border border-slate-300 text-center text-slate-500 font-sans">{order.unit || '톤'}</td>
+                              <td className="p-2 bg-slate-100 border border-slate-300 font-black text-center text-slate-400">{idx + 2}</td><td className="p-2 border border-slate-300 text-center font-sans">{actualReceiptDate}</td><td className="p-2 border border-slate-300 text-center font-sans font-black text-slate-900">{typeStr}</td><td className="p-2 border border-slate-300 text-center text-amber-700 font-black">{binStr}</td><td className="p-2 border border-slate-300 text-right font-black font-sans text-slate-950">{formatFeedTons(order.quantity)}</td><td className="p-2 border border-slate-300 text-center text-slate-500 font-sans">{order.unit || '톤'}</td>
                             </tr>
                           );
                         })}
-                        <tr className="bg-amber-50/50 font-black text-slate-900"><td className="p-2.5 bg-slate-200 border border-slate-300 text-center text-slate-500">{selectedFeedMonth.orders.length + 2}</td><td className="p-2.5 border border-slate-300 text-center font-sans">합계 (Total)</td><td className="p-2.5 border border-slate-300"></td><td className="p-2.5 border border-slate-300"></td><td className="p-2.5 border border-slate-300 text-right text-amber-700 text-sm font-black font-sans">{parseFloat(selectedFeedMonth.total || 0).toFixed(1)}</td><td className="p-2.5 border border-slate-300 text-center text-amber-700 font-sans">톤 (t)</td></tr>
+                        <tr className="bg-amber-50/50 font-black text-slate-900"><td className="p-2.5 bg-slate-200 border border-slate-300 text-center text-slate-500">{selectedFeedMonth.orders.length + 2}</td><td className="p-2.5 border border-slate-300 text-center font-sans">합계 (Total)</td><td className="p-2.5 border border-slate-300"></td><td className="p-2.5 border border-slate-300"></td><td className="p-2.5 border border-slate-300 text-right text-amber-700 text-sm font-black font-sans">{formatFeedTons(selectedFeedMonth.total)}</td><td className="p-2.5 border border-slate-300 text-center text-amber-700 font-sans">톤 (t)</td></tr>
                       </tbody>
                     </table>
                   </div>

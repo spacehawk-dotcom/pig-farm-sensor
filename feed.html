@@ -19,6 +19,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="feed-weights.js?v=20261217"></script>
 
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
@@ -96,9 +97,8 @@
         const WEANING_BATCHES_COLLECTION_PATH = 'farms/sungamfarm/weaning';
         const GROWER_BATCHES_COLLECTION_PATH = 'farms/sungamfarm/grower';
 
-        // 기존 주문은 톤으로 저장되므로 지대 종류별 포장 중량으로 포 수를 복원합니다.
-        const getBagWeightKg = (bin) => ({ '지대 1': 10, '지대 후보돈': 25, '지대 우유 사료': 10 }[bin] || 20);
-        const getOrderBagCount = (order) => Math.round((parseFloat(order.quantity) || 0) * 1000 / getBagWeightKg(order.bulkBin));
+        const { specialPlusKg: SPECIAL_PLUS_BAG_KG, bagKg: getBagWeightKg } = FeedWeights;
+        const getOrderBagCount = (order) => Math.round((parseFloat(order.quantity) || 0) * 1000 / (order.bagWeightKg || getBagWeightKg(order.bulkBin)));
 
         // --- 모달 헬퍼 컴포넌트 ---
         const CustomAlert = ({ message, onClose }) => (
@@ -253,7 +253,7 @@
                         await auth.signInAnonymously();
                         db.collection(FEED_ORDERS_COLLECTION_PATH).onSnapshot(
                             snapshot => setOrders(snapshot.docs.map(doc => {
-                                const data = doc.data();
+                                const data = FeedWeights.normalizeOrder(doc.data());
                                 return data ? { id: doc.id, ...data } : null;
                             }).filter(Boolean).sort((a,b) => b.date.localeCompare(a.date))),
                             err => console.error("Firestore Error:", err)
@@ -453,6 +453,7 @@
             const dailySummaryStats = useMemo(() => {
                 const stats = { '젖돈': 0, '육성': 0, '임신': 0, '포유': 0, '후보돈': 0, '1호': 0, '2호': 0, '3호': 0, '어분': 0, '스페셜플러스': 0, '후보돈 지대': 0, '우유 사료': 0, 'total': 0 };
                 
+                let specialPlusBags = 0;
                 dailyOrders.forEach(order => {
                     const q = parseFloat(order.quantity) || 0;
                     const bin = order.bulkBin || '';
@@ -462,7 +463,10 @@
                         else if (bin === '지대 2') stats['2호'] += q;
                         else if (bin === '지대 3') stats['3호'] += q;
                         else if (bin === '지대 어분') stats['어분'] += q;
-                        else if (bin === '지대 스페셜플러스') stats['스페셜플러스'] += q;
+                        else if (bin === '지대 스페셜플러스') {
+                            stats['스페셜플러스'] += q;
+                            specialPlusBags += getOrderBagCount(order);
+                        }
                         else if (bin === '지대 후보돈') stats['후보돈 지대'] += q;
                         else if (bin === '지대 우유 사료') stats['우유 사료'] += q;
                     } else {
@@ -483,6 +487,7 @@
                     '3호': parseFloat(stats['3호'].toFixed(3)),
                     '어분': parseFloat(stats['어분'].toFixed(3)),
                     '스페셜플러스': parseFloat(stats['스페셜플러스'].toFixed(3)),
+                    specialPlusBags,
                     '후보돈 지대': parseFloat(stats['후보돈 지대'].toFixed(3)),
                     '우유 사료': parseFloat(stats['우유 사료'].toFixed(3)),
                     'total': parseFloat(stats.total.toFixed(3))
@@ -634,7 +639,8 @@
                             batch.set(ref, {
                                 feedType: '젖돈',
                                 bulkBin: '지대 스페셜플러스',
-                                quantity: parseFloat((sPlus * 20 / 1000).toFixed(3)),
+                                bagWeightKg: SPECIAL_PLUS_BAG_KG,
+                                quantity: parseFloat((sPlus * SPECIAL_PLUS_BAG_KG / 1000).toFixed(3)),
                                 unit: '톤',
                                 date: dateString,
                                 deliveryDate: calcDeliveryDate,
@@ -894,7 +900,7 @@
                         const q = parseFloat(o.quantity) || 0;
                         dayTotal += q;
                         currentMonthTotal += q;
-                        return { id: o.id, type: o.feedType, bin: o.bulkBin, qty: q };
+                        return { id: o.id, type: o.feedType, bin: o.bulkBin, qty: q, bags: getOrderBagCount(o) };
                     });
 
                     cells.push({
@@ -1270,7 +1276,7 @@
                                                     </div>
                                                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-1.5">
                                                         <label className="text-xs font-bold text-slate-600 flex items-center gap-1">
-                                                            ✨ 스페셜플러스 주문량 <span className="text-[10px] text-slate-400 font-normal">(1포 20kg)</span>
+                                                            ✨ 스페셜플러스 주문량 <span className="text-[10px] text-slate-400 font-normal">(1포 {SPECIAL_PLUS_BAG_KG}kg)</span>
                                                         </label>
                                                         <div className="flex gap-2">
                                                             <input 
@@ -1466,7 +1472,7 @@
                                                     <tr>
                                                         <td className="p-2 bg-indigo-50/40 font-sans font-semibold text-center text-indigo-800">스페셜플러스 (첨가제)</td>
                                                         <td className="p-2 text-right font-bold text-indigo-600">
-                                                            {dailySummaryStats['스페셜플러스'].toFixed(3)} 톤 <span className="text-[10px] text-slate-500 font-normal">({Math.round(dailySummaryStats['스페셜플러스'] * 50)}포)</span>
+                                                            {dailySummaryStats['스페셜플러스'].toFixed(3)} 톤 <span className="text-[10px] text-slate-500 font-normal">({dailySummaryStats.specialPlusBags}포)</span>
                                                         </td>
                                                     </tr>
                                                 )}
@@ -1743,7 +1749,6 @@
                                                     <div className="space-y-1 mt-1 flex-1 flex flex-col justify-end">
                                                         {cell.badges.map((badge, bIdx) => {
                                                             const isBag = badge.bin && badge.bin.startsWith('지대');
-                                                            const bagsVal = isBag ? getOrderBagCount({ bulkBin: badge.bin, quantity: badge.qty }) : 0;
                                                             // 지대 사료인 경우 젖돈 대신 지대1, 2, 3으로 표시하고 포대 수량과 톤수가 함께 노출되도록 스타일링
                                                             const bgStyle = isBag ? 'bg-amber-50 text-amber-700 border-amber-200 font-bold' : (badgeColors[badge.type] || 'bg-slate-100 text-slate-700 border-slate-200');
                                                             
@@ -1753,7 +1758,7 @@
                                                                         {isBag ? (
                                                                             <React.Fragment>
                                                                                 <span className="font-bold">{badge.bin.replace(' ', '')}</span>
-                                                                                <span className="text-right">{bagsVal}포({badge.qty.toFixed(2)}t)</span>
+                                                                                <span className="text-right">{badge.bags}포({badge.qty.toFixed(2)}t)</span>
                                                                             </React.Fragment>
                                                                         ) : (
                                                                             <React.Fragment>

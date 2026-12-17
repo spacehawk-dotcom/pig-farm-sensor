@@ -656,6 +656,11 @@
                     return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
                 },
                 formatSowHistoryDate: (value) => (utils.sowHistoryDate(value) || String(value || '').trim()).replace(/-/g, '/'),
+                // 기존 생산 기록 중 월/일만 적힌 분만일은 모두 2026년이다.
+                farrowInputDate: value => {
+                    const raw = String(value || '').trim().replace(/\./g, '/');
+                    return utils.sowHistoryDate(/^\d{1,2}[/-]\d{1,2}$/.test(raw) ? '2026/' + raw : raw);
+                },
                 readSowHistoryDate: (input, label) => {
                     const value = input.value.trim(), full = utils.sowHistoryDate(value);
                     // Preserve unchanged legacy dates; their year cannot be recovered reliably.
@@ -1360,7 +1365,7 @@
                     <input type="number" class="h-parity w-12 ${numCls}" value="${parity}" placeholder="산차">
                     <input type="text" class="h-mating w-28 ${txtCls}" value="${utils.formatSowHistoryDate(matingDate)}" placeholder="YYYY/MM/DD" aria-label="생산 기록 종부일" onchange="${ocMating}">
                     <input type="text" class="h-exp w-28 ${txtCls}" value="${utils.formatSowHistoryDate(expDate)}" placeholder="YYYY/MM/DD" aria-label="생산 기록 예상일">
-                    <input type="text" class="h-farrow w-16 ${txtCls}" value="${farrowDate}" placeholder="MM/DD" onchange="${ocFarrow}">
+                    <input type="date" class="h-farrow w-32 ${txtCls}" value="${utils.farrowInputDate(farrowDate)}" aria-label="생산 기록 분만일" onchange="${ocFarrow}">
                     <input type="text" class="h-weaning-date w-16 ${txtCls}" value="${weaningDate}" placeholder="MM/DD">
                     <input type="number" class="h-total w-12 ${numCls}" value="${total}" placeholder="산자수">
                     <input type="number" class="h-born w-12 ${numCls}" value="${born}" placeholder="포유">
@@ -1377,11 +1382,7 @@
                 const matingFormatted = s.matingDate ? s.matingDate.substring(5).replace('-', '/') : '-';
                 const expDate = s.matingDate ? utils.getExpectedFarrow(s.matingDate) : '';
                 const expFormatted = expDate ? expDate.substring(5).replace('-', '/') : '-';
-                let farrowFormatted = '';
-                if (lastH && lastH.date) {
-                    if (lastH.date.includes('-') && lastH.date.length === 10) farrowFormatted = lastH.date.substring(5).replace('-', '/');
-                    else farrowFormatted = lastH.date;
-                }
+                const farrowFormatted = utils.farrowInputDate(lastH?.date);
                 let weaningFormatted = '';
                 if (lastH && lastH.weaningDate) {
                     if (lastH.weaningDate.includes('-') && lastH.weaningDate.length === 10) weaningFormatted = lastH.weaningDate.substring(5).replace('-', '/');
@@ -1400,7 +1401,7 @@
                     <div class="w-10 ${wrp}"><input type="hidden" class="n-parity" value="${s.parity}"><span class="text-[12px] font-black text-slate-700">${s.parity}산</span></div>
                     <div class="w-14 ${wrp}"><input type="hidden" class="n-mating" value="${s.matingDate || ''}"><span class="text-[12px] font-bold text-slate-500">${matingFormatted}</span></div>
                     <div class="w-14 ${wrp}"><input type="hidden" class="n-exp" value="${expDate || ''}"><span class="text-[12px] font-bold text-slate-500">${expFormatted}</span></div>
-                    <div class="w-16 shrink-0 px-0.5"><input type="text" class="n-farrow ${inpTxt}" value="${farrowFormatted}" placeholder="MM/DD"></div>
+                    <div class="w-32 shrink-0 px-0.5"><input type="date" class="n-farrow ${inpTxt}" value="${farrowFormatted}" aria-label="분만일"></div>
                     <div class="w-16 shrink-0 px-0.5"><input type="text" class="n-weaning-date ${inpTxt}" value="${weaningFormatted}" placeholder="MM/DD"></div>
                     <div class="w-12 shrink-0 px-0.5"><input type="number" class="n-total ${inpNum}" value="${weanTotalCount}" placeholder="산자"></div>
                     <div class="w-12 shrink-0 px-0.5"><input type="number" class="n-born ${inpNum}" value="${bornCount}" placeholder="포유"></div>
@@ -1413,6 +1414,7 @@
             window.saveNursingRow = async (dbId) => {
                 const row = document.querySelector(`.nursing-row[data-dbid="${dbId}"]`);
                 if (!row) return;
+                if (!row.querySelector('.n-farrow').reportValidity()) return;
                 const sowIdx = state.sowList.findIndex(x => x.dbId === dbId);
                 if (sowIdx === -1) return;
                 
@@ -1452,14 +1454,14 @@
                 const sowIdx = state.sowList.findIndex(x => x.dbId === dbId);
                 if (sowIdx === -1) return;
                 const sow = state.sowList[sowIdx];
-                const today = new Date(), todayMMDD = `${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getDate()).padStart(2, '0')}`;
+                const today = utils.getTodayStr();
                 let history = [...(sow.history || [])];
                 history.sort((a, b) => b.parity - a.parity);
                 if (history.length === 0 || history[0].date) {
                     const expDate = sow.matingDate ? utils.getExpectedFarrow(sow.matingDate) : '';
-                    history.push({ parity: sow.parity, matingDate: sow.matingDate || '', expDate: expDate || '', date: todayMMDD, weaningDate: '', total: total, born: born, weaned: '', move: '' });
+                    history.push({ parity: sow.parity, matingDate: sow.matingDate || '', expDate: expDate || '', date: today, weaningDate: '', total: total, born: born, weaned: '', move: '' });
                 } else {
-                    history[0].date = todayMMDD; history[0].total = total; history[0].born = born;
+                    history[0].date = today; history[0].total = total; history[0].born = born;
                 }
                 const dataToUpdate = { currentStatus: '포유', history: history };
                 try {
@@ -1492,6 +1494,7 @@
             window.completeSelectedSowsCycle = async () => {
                 const checkedCheckboxes = document.querySelectorAll('.n-select-sow:checked');
                 if (checkedCheckboxes.length === 0) { utils.showToast("선택된 모돈이 없습니다."); return; }
+                if (Array.from(checkedCheckboxes).some(cb => !cb.closest('.nursing-row').querySelector('.n-farrow').reportValidity())) return;
                 const btn = document.querySelector('[onclick="window.completeSelectedSowsCycle()"]');
                 const originalText = btn.innerHTML;
                 btn.disabled = true; btn.innerHTML = '<i class="w-4 h-4 animate-spin mr-1" data-lucide="loader-2"></i> 처리 중...';
@@ -1868,7 +1871,7 @@
                             <div class="min-w-max">
                                 <div class="bg-slate-100/80 border-b border-slate-200 flex items-center gap-1.5 px-2 py-2 text-[10px] font-black text-slate-500 text-center sticky top-0 z-10 uppercase tracking-wider">
                                     <span class="w-8 shrink-0 flex justify-center"><input type="checkbox" id="n-select-all" onclick="window.toggleSelectAllNursing(this.checked)" class="w-4 h-4 rounded text-emerald-600 accent-emerald-600 cursor-pointer"></span>
-                                    <span class="w-14 shrink-0">번호</span><span class="w-10 shrink-0">산차</span><span class="w-14 shrink-0">종부일</span><span class="w-14 shrink-0">예상일</span><span class="w-16 shrink-0">분만일</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-14 shrink-0">이동</span><span class="w-14 shrink-0">이유</span><span class="w-12 shrink-0">저장</span>
+                                    <span class="w-14 shrink-0">번호</span><span class="w-10 shrink-0">산차</span><span class="w-14 shrink-0">종부일</span><span class="w-14 shrink-0">예상일</span><span class="w-32 shrink-0">분만일 (연/월/일)</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-14 shrink-0">이동</span><span class="w-14 shrink-0">이유</span><span class="w-12 shrink-0">저장</span>
                                 </div>
                                 <div class="bg-slate-50 flex flex-col divide-y divide-slate-100" oninput="window.updateNursingAverages(this, event.target)">${listHtml || '<div class="text-center py-10 text-slate-400 font-bold text-xs bg-white w-full border border-dashed border-slate-200 rounded-xl">해당 주차 20일령 도래 개체 없음</div>'}</div>
                             </div>
@@ -2244,7 +2247,7 @@
                                 <div class="overflow-x-auto w-full no-scrollbar border border-slate-150 rounded-xl relative">
                                     <div class="min-w-max">
                                         <div class="bg-slate-100/80 border-b border-slate-200 flex items-center gap-1.5 px-2 py-2 text-[10px] font-black text-slate-500 text-center sticky top-0 z-10 uppercase tracking-wider">
-                                            <span class="w-8 shrink-0 flex justify-center">선택</span><span class="w-14 shrink-0">번호</span><span class="w-10 shrink-0">산차</span><span class="w-14 shrink-0">종부일</span><span class="w-14 shrink-0">예상일</span><span class="w-16 shrink-0">분만일</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-14 shrink-0">이동</span><span class="w-14 shrink-0">이유</span><span class="w-12 shrink-0">저장</span>
+                                            <span class="w-8 shrink-0 flex justify-center">선택</span><span class="w-14 shrink-0">번호</span><span class="w-10 shrink-0">산차</span><span class="w-14 shrink-0">종부일</span><span class="w-14 shrink-0">예상일</span><span class="w-32 shrink-0">분만일 (연/월/일)</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-14 shrink-0">이동</span><span class="w-14 shrink-0">이유</span><span class="w-12 shrink-0">저장</span>
                                         </div>
                                         <div class="bg-slate-50/40 flex flex-col divide-y divide-slate-100">${rowsHtml}</div>
                                     </div>
@@ -2372,7 +2375,7 @@
                                 </div>
                                 <div class="overflow-x-auto w-full no-scrollbar border border-slate-200 rounded-lg">
                                     <div class="min-w-max">
-                                        <div class="bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 px-2 py-2 text-[10px] font-black text-slate-500 text-center"><span class="w-12 shrink-0">산차</span><span class="w-28 shrink-0">종부일 (연/월/일)</span><span class="w-28 shrink-0">예상일 (연/월/일)</span><span class="w-16 shrink-0">분만일</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-12 shrink-0">이동</span><span class="w-12 shrink-0">이유</span><span class="w-8 shrink-0"></span></div>
+                                        <div class="bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 px-2 py-2 text-[10px] font-black text-slate-500 text-center"><span class="w-12 shrink-0">산차</span><span class="w-28 shrink-0">종부일 (연/월/일)</span><span class="w-28 shrink-0">예상일 (연/월/일)</span><span class="w-32 shrink-0">분만일 (연/월/일)</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-12 shrink-0">이동</span><span class="w-12 shrink-0">이유</span><span class="w-8 shrink-0"></span></div>
                                         <div id="sow-history-container" class="space-y-0 bg-slate-50"></div>
                                     </div>
                                 </div>
@@ -2485,6 +2488,7 @@
                 },
                 sow_detail: async () => {
                     const id = document.getElementById('s-dbid').value;
+                    if (Array.from(document.querySelectorAll('.h-farrow')).some(input => !input.reportValidity())) throw new Error('분만일을 확인하세요.');
                     const entryDateInput = document.getElementById('s-entry-date');
                     if (!entryDateInput.reportValidity()) throw new Error('모돈 입식 날짜를 올바르게 입력하세요.');
                     const history = Array.from(document.querySelectorAll('.history-row')).map(row => ({
@@ -2553,6 +2557,7 @@
                 nursing_week: async () => {
                     const rows = document.querySelectorAll('.nursing-row');
                     if (rows.length === 0) return;
+                    if (Array.from(rows).some(row => !row.querySelector('.n-farrow').reportValidity())) throw new Error('분만일을 확인하세요.');
                     const updatePromises = [];
                     rows.forEach(row => {
                         const dbId = row.dataset.dbid, sow = state.sowList.find(x => x.dbId === dbId);
