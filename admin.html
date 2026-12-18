@@ -7,155 +7,228 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
-        /* 모바일 터치 하이라이트 제거 및 스무스 스크롤 */
         body {
+            margin: 0;
+            background: #f5f7ff;
             -webkit-tap-highlight-color: transparent;
-            overscroll-behavior-y: none; /* 당겨서 새로고침 방지 등 앱스러운 느낌 부여 */
+            overscroll-behavior-y: none;
         }
-        /* 좁은 스마트폰에서도 앱 버튼을 3개씩 표시 */
-        .app-grid > a { min-width: 0; }
-        @media (max-width: 639px) {
-            .app-grid > a { padding: 16px 8px; gap: 10px; }
-            .app-grid > a > div:first-child { width: 44px; height: 44px; flex-shrink: 0; }
-            .app-grid > a > div:first-child i { font-size: 21px; }
-            .app-grid h3 { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+        .sf-header, .sf-launcher {
+            --corners: 18px;
+            --size: 34px;
+            box-sizing: border-box;
+            width: 100%;
+            max-width: 960px;
+            margin: auto;
+            color: #192947;
+            font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+        }
+        .sf-header {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            height: 70px;
+            padding: 0 min(5vw, 38px);
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: #f5f7ff;
+        }
+        .sf-brand { width: 33px; height: 33px; color: #4754ce; }
+        .sf-header h1 { font-size: 20px; font-weight: 800; letter-spacing: -.06em; margin: 0; }
+        #current-date { margin-left: auto; color: #59688b; font-size: 12px; font-weight: 600; letter-spacing: -.02em; }
+        .sf-launcher {
+            padding: 9px min(4vw, 32px) 17px;
+            border-radius: 26px;
+            background: radial-gradient(ellipse at top left, #dcecff, transparent 65%),
+                        radial-gradient(ellipse at bottom right, #e1e1ff, transparent 70%);
+        }
+        .app-grid, .sf-tools { display: grid; gap: 9px; }
+        .app-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(99px, auto); }
+        .sf-link {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-width: 0;
+            color: inherit;
+            text-decoration: none;
+            text-align: center;
+            border-radius: var(--corners);
+            font-size: clamp(12px, 3.65vw, 15px);
+            font-weight: 700;
+            line-height: 1.3;
+            letter-spacing: -.04em;
+            transition: transform .14s, filter .14s;
+        }
+        .sf-link :is(h2, h3) { margin: 0; font: inherit; word-break: keep-all; }
+        .app-grid > a { grid-column: span 2; flex-direction: column; }
+        .sf-icon {
+            display: grid;
+            place-items: center;
+            position: relative;
+            flex: none;
+            color: white;
+        }
+        .sf-link:not(.sf-video) .sf-icon {
+            width: calc(var(--size) + 24px);
+            aspect-ratio: 1;
+            overflow: hidden;
+            background: linear-gradient(148deg, var(--wash), var(--hue) 78%);
+            border-radius: var(--corners);
+            box-shadow: 0 5px 10px color-mix(in srgb, var(--hue) 23%, transparent),
+                        inset 0 1px 2px #ffffffa8, inset 0 -2px 1px #09173418;
+        }
+        .sf-link:not(.sf-video) .sf-icon::before {
+            content: "";
+            position: absolute;
+            width: 135%;
+            height: 90%;
+            left: -20%;
+            top: -43%;
+            border-radius: 50%;
+            background: #ffffff1a;
+            transform: rotate(-12deg);
+        }
+        .sf-icon svg {
+            width: var(--size);
+            height: var(--size);
+            position: relative;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.35;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            filter: drop-shadow(0 1px 1px #20234225);
+        }
+        .sf-icon .wash { fill: #ffffff50; }
+        .sf-icon .fill { fill: currentColor; stroke: none; }
+        .app-grid > .sf-compact { grid-column: span 3; flex-direction: row; background: #ffffff8c; }
+        .sf-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 9px 0 10px; }
+        .sf-tools a { min-height: 66px; background: white; }
+        .sf-launcher .sf-compact .sf-icon { width: clamp(34px, 11vw, 44px); border-radius: 13px; }
+        .sf-compact .sf-icon svg, .sf-video .sf-icon svg { width: 26px; height: 26px; }
+        .sf-video {
+            min-height: 64px;
+            gap: 11px;
+            font-size: 16px;
+            color: white;
+            background: linear-gradient(115deg, #233a79, #4342a9);
+            overflow: hidden;
+            isolation: isolate;
+        }
+        .sf-wave { position: absolute; right: -6px; bottom: 0; width: 50%; height: 100%; opacity: .18; z-index: -1; }
+        .sf-chevron { position: absolute; right: 17px; width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .78; }
+        .sf-link:focus-visible { outline: 3px solid #4754ce; outline-offset: 2px; }
+        @media (hover: hover) {
+            .sf-link:hover { filter: brightness(1.04); transform: translateY(-2px); }
+        }
+        .sf-link:active { transform: scale(.96); }
+        @media (prefers-reduced-motion: reduce) {
+            .sf-link { transition: none; }
+        }
+        @media (min-width: 768px) {
+            .sf-launcher { --size: 40px; padding-block: 24px; }
+            .app-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(128px, auto); gap: 16px; }
+            .app-grid > a, .app-grid > .sf-compact { grid-column: span 1; flex-direction: column; gap: 12px; background: transparent; }
+            .app-grid > .sf-compact .sf-icon { width: calc(var(--size) + 24px); border-radius: var(--corners); }
+            .app-grid > .sf-compact .sf-icon svg { width: var(--size); height: var(--size); }
+            .sf-tools { gap: 16px; margin: 16px 0; }
+            .sf-link { font-size: 16px; }
         }
     </style>
 </head>
-<body class="bg-gray-50 text-gray-800 font-sans min-h-screen flex flex-col">
-
-    <!-- 헤더 -->
-    <header class="bg-white shadow-sm py-4 px-5 flex justify-between items-center sticky top-0 z-10">
-        <div class="flex items-center gap-3">
-            <div class="bg-green-600 text-white p-2 rounded-lg shadow-sm w-10 h-10 flex items-center justify-center">
-                <i class="fas fa-leaf text-lg"></i>
-            </div>
-            <h1 class="text-xl sm:text-2xl font-bold text-gray-800 tracking-tight">성암농장</h1>
-        </div>
-        
-        <div class="flex items-center gap-3">
-            <div id="current-date" class="text-xs sm:text-sm text-gray-500 font-medium bg-gray-100 py-1.5 px-3 rounded-full border border-gray-200 shadow-inner">
-                <!-- 날짜가 여기에 표시됩니다 -->
-            </div>
-        </div>
+<body>
+    <header class="sf-header">
+        <svg class="sf-brand" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true"><path d="M18 31C5 31 2 22 2 11c10 1 17 5 18 15L10 19l8 12Z"/><path d="M14 12C18 5 25 3 34 3c0 12-2 22-12 25l-1-7 7-11-9 8Z"/></svg>
+        <h1>성암농장</h1>
+        <div id="current-date"></div>
     </header>
 
-    <!-- 메인 컨텐츠 영역 -->
-    <main class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
-        
-        <!-- 앱 그리드 (모바일·태블릿 3열, 데스크탑 4열) -->
-        <div class="app-grid grid grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-5">
-            
-            <!-- 1. 사육현황 -->
-            <a href="https://sungamfarm.netlify.app" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-blue-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 group-hover:bg-blue-500 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-chart-column text-2xl"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">사육현황</h3>
-                </div>
+    <main class="sf-launcher">
+        <div class="app-grid">
+            <a href="https://sungamfarm.netlify.app" class="sf-link" style="--hue:#b83874;--wash:#ff959b">
+                <span class="sf-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32"><path class="wash" d="M5 14 4 7l7 2q5-2 10 0l7-2-1 7c6 18-28 18-22 0Z"/><path d="M10 15v1m12-1v1"/><rect x="11" y="19" width="10" height="5" rx="2.5" class="fill"/></svg>
+                </span>
+                <h3>사육현황</h3>
             </a>
-
-            <!-- 2. 출하 -->
-            <a href="https://sungamfarm.netlify.app/onepass" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-indigo-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600 group-hover:bg-indigo-500 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-truck-moving text-2xl"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">출하</h3>
-                </div>
+            <a href="https://sungamfarm.netlify.app/onepass" class="sf-link" style="--hue:#2058d1;--wash:#6ea9ff">
+                <span class="sf-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32"><path class="fill" d="M2 7h15v14H2zm17 4h6l5 6v4H19z"/><circle cx="8" cy="25" r="2.8" class="fill"/><circle cx="24" cy="25" r="2.8" class="fill"/><path d="M5 11h8m-8 4h4" stroke="var(--hue)"/></svg>
+                </span>
+                <h3>출하</h3>
             </a>
-
-            <!-- 3. 성적관리 -->
-            <a href="https://sungamfarm.netlify.app/report" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-emerald-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 group-hover:bg-emerald-500 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-clipboard-list text-2xl"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">성적</h3>
-                </div>
+            <a href="https://sungamfarm.netlify.app/report" class="sf-link" style="--hue:#7936cc;--wash:#c897ff">
+                <span class="sf-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32"><path class="wash" d="M9 5h14v6c0 12-14 12-14 0Z"/><path d="M9 8H4q0 8 7 8m12-8h5q0 8-7 8m-5 4v7m-6 0h12"/><path class="fill" d="m16 7 1.2 2.4 2.8.4-2 2 .5 2.7-2.5-1.3-2.5 1.3.5-2.7-2-2 2.8-.4Z"/></svg>
+                </span>
+                <h3>성적</h3>
             </a>
-
-            <!-- 4. 온도점검 -->
-            <a href="https://sungamfarm.netlify.app/temp" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-cyan-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-cyan-50 flex items-center justify-center text-cyan-600 group-hover:bg-cyan-500 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-fan text-2xl"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">온도점검</h3>
-                </div>
+            <a href="https://sungamfarm.netlify.app/temp" class="sf-link" style="--hue:#de4a24;--wash:#ffb347">
+                <span class="sf-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32"><circle cx="22" cy="10" r="4" class="fill"/><path d="M22 3V2m6 8h1m-3-5 1-1m-1 11 1 1M7 18V7a3.5 3.5 0 0 1 7 0v11a6 6 0 1 1-7 0Z"/><path d="M10.5 14v9"/><circle cx="10.5" cy="23" r="2.5" class="fill"/></svg>
+                </span>
+                <h3>온도점검</h3>
             </a>
-
-            <!-- 근옥 컨트롤러 -->
-            <a href="http://homeassistant.tail27954d.ts.net/local/sungam-kunok.html" referrerpolicy="no-referrer" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-emerald-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 group-hover:bg-emerald-500 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-sliders text-2xl"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">근옥 컨트롤러</h3>
-                </div>
+            <a href="http://homeassistant.tail27954d.ts.net/local/sungam-kunok.html" referrerpolicy="no-referrer" class="sf-link" style="--hue:#008a84;--wash:#5cdbad">
+                <span class="sf-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32"><g class="fill"><circle cx="16" cy="16" r="3"/><path id="sf-blade" d="M14 12Q7 2 17 2q9 1 1 10Z"/><use href="#sf-blade" transform="rotate(90 16 16)"/><use href="#sf-blade" transform="rotate(180 16 16)"/><use href="#sf-blade" transform="rotate(270 16 16)"/></g></svg>
+                </span>
+                <h3>근옥 컨트롤러</h3>
             </a>
-
-            <!-- HA 윈치 제어 -->
-            <a href="http://homeassistant.tail27954d.ts.net/local/sungam-winch.html" referrerpolicy="no-referrer" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-blue-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center text-blue-600"><i class="fas fa-arrows-up-down text-2xl" aria-hidden="true"></i></div>
-                <div class="text-center w-full"><h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">윈치 제어</h3></div>
+            <a href="http://homeassistant.tail27954d.ts.net/local/sungam-winch.html" referrerpolicy="no-referrer" class="sf-link" style="--hue:#3d45c9;--wash:#91a5ff">
+                <span class="sf-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32"><path d="M10 26V6m-6 6 6-6 6 6m6-6v20m-6-6 6 6 6-6" stroke-width="3.6"/></svg>
+                </span>
+                <h3>윈치 제어</h3>
             </a>
-
-            <!-- 시설 관리 -->
-            <a href="http://homeassistant.tail27954d.ts.net/local/sungam-facilities.html" referrerpolicy="no-referrer" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-teal-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-teal-50 flex items-center justify-center text-teal-700 group-hover:bg-teal-600 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-gauge-high text-2xl" aria-hidden="true"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">시설 관리</h3>
-                </div>
+            <a href="http://homeassistant.tail27954d.ts.net/local/sungam-facilities.html" referrerpolicy="no-referrer" class="sf-link sf-compact" style="--hue:#0b729e;--wash:#4fd3ef">
+                <span class="sf-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32"><path class="fill" d="M19 4a8 8 0 0 0-4 10L4 24a3.3 3.3 0 1 0 5 5l10-11a8 8 0 0 0 10-10l-6 6-5-5 6-6q-2-1-5 1Z"/><path d="m4 4 6 6m11 11 6 6" stroke-width="3.4"/></svg>
+                </span>
+                <h3>시설 관리</h3>
             </a>
-
-            <!-- 이력제 신고 -->
-            <a href="trace.html" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-teal-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-teal-50 flex items-center justify-center text-teal-600 group-hover:bg-teal-500 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-clipboard-check text-2xl" aria-hidden="true"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">이력제 신고</h3>
-                </div>
+            <a href="trace.html" class="sf-link sf-compact" style="--hue:#398531;--wash:#a0d44d">
+                <span class="sf-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32"><path class="wash" d="M6 5h13l7 7v15H6Z"/><path d="M19 5v7h7M11 19l3 3 7-7"/></svg>
+                </span>
+                <h3>이력제 신고</h3>
             </a>
-
         </div>
-        <!-- 농장 기록과 자료: 스마트폰에서도 나란히 표시 -->
-        <div class="grid grid-cols-2 gap-3 sm:gap-5 mt-6 mb-5">
-        <a href="memo.html" class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-gray-100 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 active:scale-[0.98] hover:shadow-md hover:border-green-300 transition-all duration-200 group w-full text-left cursor-pointer">
-            <div class="w-12 h-12 rounded-full bg-green-50 flex items-center justify-center text-green-600 group-hover:bg-green-500 group-hover:text-white transition-colors duration-300 flex-shrink-0">
-                <i class="fas fa-pen-to-square text-xl"></i>
-            </div>
-            <div class="flex-1">
-                <h2 class="font-bold text-gray-800 text-base sm:text-lg">농장 일지</h2>
-            </div>
-            <div class="hidden sm:block text-gray-300 group-hover:text-green-500 pr-2">
-                <i class="fas fa-chevron-right"></i>
-            </div>
-        </a>
-        <a href="http://homeassistant.tail27954d.ts.net/local/sungam-files.html" referrerpolicy="no-referrer" class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-blue-100 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 active:scale-[0.98] hover:shadow-md hover:border-blue-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 transition-all duration-200 group w-full text-left">
-            <div class="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 group-hover:bg-blue-500 group-hover:text-white transition-colors duration-300 flex-shrink-0">
-                <i class="fas fa-folder-open text-xl" aria-hidden="true"></i>
-            </div>
-            <div class="flex-1">
-                <h2 class="font-bold text-gray-800 text-base sm:text-lg">농장 자료</h2>
-            </div>
-            <div class="hidden sm:block text-gray-300 group-hover:text-blue-500 pr-2"><i class="fas fa-chevron-right" aria-hidden="true"></i></div>
-        </a>
+        <div class="sf-tools">
+            <a href="memo.html" class="sf-link sf-compact" style="--hue:#9d4595;--wash:#f89abc">
+                <span class="sf-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32"><path d="M16 6H7q-3 0-3 3v16q0 3 3 3h16q3 0 3-3v-9"/><path class="fill" d="M10 22l1-6L24 3q2-2 5 1t0 5L16 22l-6 1Z"/></svg>
+                </span>
+                <h2>농장 일지</h2>
+            </a>
+            <a href="http://homeassistant.tail27954d.ts.net/local/sungam-files.html" referrerpolicy="no-referrer" class="sf-link sf-compact" style="--hue:#c66a0b;--wash:#ffc746">
+                <span class="sf-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 32"><path class="wash" d="M3 23V7h10l4 4h11v12Z"/><rect x="2" y="13" width="28" height="14" rx="3" class="fill"/></svg>
+                </span>
+                <h2>농장 자료</h2>
+            </a>
         </div>
         <button id="local-memos-link" type="button" onclick="openMemoModal()" class="hidden mb-5 text-sm text-gray-600 underline">이 브라우저에 따로 저장된 일지 보기</button>
-
-        <!-- HA CCTV 바로가기 -->
-        <a href="http://homeassistant.tail27954d.ts.net/local/sungam-cctv.html" referrerpolicy="no-referrer" class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-teal-200 flex items-center gap-4 mb-5 active:scale-[0.98] hover:shadow-md hover:border-teal-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 transition-all duration-200 group w-full">
-            <div class="w-12 h-12 rounded-full bg-teal-50 flex items-center justify-center text-teal-700 group-hover:bg-teal-600 group-hover:text-white transition-colors duration-300 flex-shrink-0">
-                <i class="fas fa-video text-xl" aria-hidden="true"></i>
-            </div>
-            <div class="flex-1 text-left">
-                <h2 class="font-bold text-gray-800 text-base sm:text-lg">농장 CCTV</h2>
-            </div>
+        <a href="http://homeassistant.tail27954d.ts.net/local/sungam-cctv.html" referrerpolicy="no-referrer" class="sf-link sf-video">
+            <span class="sf-icon" aria-hidden="true">
+                <svg viewBox="0 0 32 32"><rect class="fill" x="2" y="7" width="19" height="18" rx="4"/><path class="fill" d="m23 13 7-5v16l-7-5Z"/></svg>
+            </span>
+            <h2>농장 CCTV</h2>
+            <svg class="sf-wave" viewBox="0 0 180 64" preserveAspectRatio="none" fill="none" stroke="currentColor" aria-hidden="true">
+            <path id="sf-ripple" d="M0 65Q34 12 77 27T190 -5"/>
+            <use href="#sf-ripple" y="6"/>
+            <use href="#sf-ripple" y="12"/>
+            <use href="#sf-ripple" y="18"/>
+            <use href="#sf-ripple" y="24"/>
+            <use href="#sf-ripple" y="30"/>
+            <use href="#sf-ripple" y="36"/>
+            <use href="#sf-ripple" y="42"/>
+            <use href="#sf-ripple" y="48"/>
+        </svg>
+            <svg aria-hidden="true" class="sf-chevron" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg>
         </a>
     </main>
 
