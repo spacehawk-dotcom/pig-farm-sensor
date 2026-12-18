@@ -9,7 +9,7 @@
     function legacyRecord(saved) {
         return {...saved, id:'legacy', legacy:true, createdAt:Date.parse(saved.date+'T00:00:00+09:00') || 0};
     }
-    async function save(database, batchRef, settings, now = Date.now()) {
+    async function save(database, batchRef, settings, now = Date.now(), batchHistory = null) {
         const history = batchRef.collection('ventilation_setting_history');
         const recordRef = history.doc();
         const record = create(recordRef.id, settings, now);
@@ -20,7 +20,8 @@
             // Preserve the one snapshot available before the log feature, exactly once.
             if (previous?.settings && !previous.id) tx.set(history.doc('legacy'), legacyRecord(previous));
             tx.set(recordRef, record);
-            tx.update(batchRef, {savedVentSettings:record});
+            if (batchHistory) batchHistory.write(tx, snapshot, {savedVentSettings:record}, '환기 설정 저장');
+            else tx.update(batchRef, {savedVentSettings:record});
         });
         return record;
     }

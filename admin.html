@@ -19,7 +19,6 @@
             .app-grid > a > div:first-child { width: 44px; height: 44px; flex-shrink: 0; }
             .app-grid > a > div:first-child i { font-size: 21px; }
             .app-grid h3 { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
-            .app-grid p { font-size: 11px; overflow-wrap: anywhere; }
         }
     </style>
 </head>
@@ -44,18 +43,6 @@
     <!-- 메인 컨텐츠 영역 -->
     <main class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
         
-        <!-- HA CCTV 바로가기 -->
-        <a href="http://homeassistant.tail27954d.ts.net/local/sungam-cctv.html" referrerpolicy="no-referrer" class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-teal-200 flex items-center gap-4 mb-5 active:scale-[0.98] hover:shadow-md hover:border-teal-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 transition-all duration-200 group w-full">
-            <div class="w-12 h-12 rounded-full bg-teal-50 flex items-center justify-center text-teal-700 group-hover:bg-teal-600 group-hover:text-white transition-colors duration-300 flex-shrink-0">
-                <i class="fas fa-video text-xl" aria-hidden="true"></i>
-            </div>
-            <div class="flex-1 text-left">
-                <h2 class="font-bold text-gray-800 text-base sm:text-lg">농장 CCTV 보기</h2>
-                <p class="text-sm text-gray-500 mt-0.5">돈사·외부 실시간 영상</p>
-                <p class="text-sm text-teal-700 mt-1">Tailscale 연결 후 HA 계정으로 로그인하세요.</p>
-            </div>
-        </a>
-
         <!-- 앱 그리드 (모바일·태블릿 3열, 데스크탑 4열) -->
         <div class="app-grid grid grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-5">
             
@@ -69,47 +56,7 @@
                 </div>
             </a>
 
-            <!-- 2. 사료 -->
-            <a href="https://sungamfarm.netlify.app/feed" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-amber-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-amber-50 flex items-center justify-center text-amber-600 group-hover:bg-amber-500 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-wheat-awn text-2xl"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">사료</h3>
-                </div>
-            </a>
-
-            <!-- 3. 모돈(임신사) -->
-            <a href="https://sungamfarm.netlify.app/pigmom" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-pink-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-pink-50 flex items-center justify-center text-pink-500 group-hover:bg-pink-500 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-piggy-bank text-2xl"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">모돈 (임신사)</h3>
-                </div>
-            </a>
-
-            <!-- 4. 온도 -->
-            <a href="https://sungamfarm.netlify.app/env" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-red-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center text-red-500 group-hover:bg-red-500 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-temperature-high text-2xl"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">온도</h3>
-                </div>
-            </a>
-
-            <!-- 5. 사양관리(첨가제) -->
-            <a href="https://sungamfarm.netlify.app/breeding" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-purple-300 transition-all duration-200 flex flex-col items-center gap-3 group">
-                <div class="w-14 h-14 rounded-full bg-purple-50 flex items-center justify-center text-purple-600 group-hover:bg-purple-500 group-hover:text-white transition-colors duration-300">
-                    <i class="fas fa-flask text-2xl"></i>
-                </div>
-                <div class="text-center w-full">
-                    <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">사양관리 (첨가제)</h3>
-                </div>
-            </a>
-
-            <!-- 6. 출하 -->
+            <!-- 2. 출하 -->
             <a href="https://sungamfarm.netlify.app/onepass" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-indigo-300 transition-all duration-200 flex flex-col items-center gap-3 group">
                 <div class="w-14 h-14 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600 group-hover:bg-indigo-500 group-hover:text-white transition-colors duration-300">
                     <i class="fas fa-truck-moving text-2xl"></i>
@@ -119,7 +66,7 @@
                 </div>
             </a>
 
-            <!-- 7. 성적관리 -->
+            <!-- 3. 성적관리 -->
             <a href="https://sungamfarm.netlify.app/report" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-emerald-300 transition-all duration-200 flex flex-col items-center gap-3 group">
                 <div class="w-14 h-14 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 group-hover:bg-emerald-500 group-hover:text-white transition-colors duration-300">
                     <i class="fas fa-clipboard-list text-2xl"></i>
@@ -129,7 +76,7 @@
                 </div>
             </a>
 
-            <!-- 8. 온도 설정 -->
+            <!-- 4. 온도점검 -->
             <a href="https://sungamfarm.netlify.app/temp" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-cyan-300 transition-all duration-200 flex flex-col items-center gap-3 group">
                 <div class="w-14 h-14 rounded-full bg-cyan-50 flex items-center justify-center text-cyan-600 group-hover:bg-cyan-500 group-hover:text-white transition-colors duration-300">
                     <i class="fas fa-fan text-2xl"></i>
@@ -146,14 +93,13 @@
                 </div>
                 <div class="text-center w-full">
                     <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">근옥 컨트롤러</h3>
-                    <p class="text-xs text-gray-500 mt-1">시험용 · Tailscale 연결</p>
                 </div>
             </a>
 
             <!-- HA 윈치 제어 -->
             <a href="http://homeassistant.tail27954d.ts.net/local/sungam-winch.html" referrerpolicy="no-referrer" class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 active:scale-95 hover:shadow-md hover:border-blue-300 transition-all duration-200 flex flex-col items-center gap-3 group">
                 <div class="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center text-blue-600"><i class="fas fa-arrows-up-down text-2xl" aria-hidden="true"></i></div>
-                <div class="text-center w-full"><h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">윈치 제어</h3><p class="text-xs text-gray-500 mt-1">HA · Tailscale 연결</p></div>
+                <div class="text-center w-full"><h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">윈치 제어</h3></div>
             </a>
 
             <!-- 시설 관리 -->
@@ -163,7 +109,6 @@
                 </div>
                 <div class="text-center w-full">
                     <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">시설 관리</h3>
-                    <p class="text-xs text-gray-500 mt-1">심정펌프 · Tailscale</p>
                 </div>
             </a>
 
@@ -174,7 +119,6 @@
                 </div>
                 <div class="text-center w-full">
                     <h3 class="font-bold text-gray-800 text-sm sm:text-base break-keep">이력제 신고</h3>
-                    <p class="text-xs text-gray-500 mt-1">월말 사육두수·생산 실적</p>
                 </div>
             </a>
 
@@ -187,7 +131,6 @@
             </div>
             <div class="flex-1">
                 <h2 class="font-bold text-gray-800 text-base sm:text-lg">농장 일지</h2>
-                <p class="text-xs sm:text-sm text-gray-500 mt-0.5">오늘의 작업 내용과 특이사항을 기록하고 수정하세요.</p>
             </div>
             <div class="hidden sm:block text-gray-300 group-hover:text-green-500 pr-2">
                 <i class="fas fa-chevron-right"></i>
@@ -199,14 +142,21 @@
             </div>
             <div class="flex-1">
                 <h2 class="font-bold text-gray-800 text-base sm:text-lg">농장 자료</h2>
-                <p class="text-xs sm:text-sm text-gray-500 mt-0.5">서류·사진 저장 및 찾아보기</p>
-                <p class="text-xs text-blue-700 mt-1">Tailscale 연결 · HA 로그인</p>
             </div>
             <div class="hidden sm:block text-gray-300 group-hover:text-blue-500 pr-2"><i class="fas fa-chevron-right" aria-hidden="true"></i></div>
         </a>
         </div>
         <button id="local-memos-link" type="button" onclick="openMemoModal()" class="hidden mb-5 text-sm text-gray-600 underline">이 브라우저에 따로 저장된 일지 보기</button>
 
+        <!-- HA CCTV 바로가기 -->
+        <a href="http://homeassistant.tail27954d.ts.net/local/sungam-cctv.html" referrerpolicy="no-referrer" class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-teal-200 flex items-center gap-4 mb-5 active:scale-[0.98] hover:shadow-md hover:border-teal-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 transition-all duration-200 group w-full">
+            <div class="w-12 h-12 rounded-full bg-teal-50 flex items-center justify-center text-teal-700 group-hover:bg-teal-600 group-hover:text-white transition-colors duration-300 flex-shrink-0">
+                <i class="fas fa-video text-xl" aria-hidden="true"></i>
+            </div>
+            <div class="flex-1 text-left">
+                <h2 class="font-bold text-gray-800 text-base sm:text-lg">농장 CCTV</h2>
+            </div>
+        </a>
     </main>
 
     <!-- 농장 일지 모달 (작성 / 목록 / 수정 / 삭제) -->

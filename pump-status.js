@@ -12,9 +12,8 @@
         const age = now - record.observedAt;
         if (typeof record.observedAt !== 'number' || !Number.isFinite(age) || age < -30000 || age >= MAX_AGE_MS)
             return {state: 'unavailable', text: '전류 수신 지연'};
-        const amps = Number(raw).toLocaleString('ko-KR', {maximumFractionDigits: 3}) + 'A';
-        if (Number(raw) === 0) return {state: 'zero', amps, text: '0A · 전류 확인 필요'};
-        return {state: 'ok', amps, text: amps + ' · 전류 수신 중'};
+        if (Number(raw) === 0) return {state: 'zero', text: '전류 없음 · 확인 필요'};
+        return {state: 'ok', text: '전류 감지'};
     }
     function mixerState(record, connected, now = Date.now()) {
         const stamp = record?.observedAt;
@@ -23,22 +22,19 @@
         return record.status === 'ok' || record.status === 'alert' ? record.status : 'unavailable';
     }
     let started = false, record = null, mixer = null, connected = false;
+    function showLight(id, name, state, label) {
+        const link = root.document.getElementById(id);
+        if (!link) return;
+        link.dataset.state = state;
+        link.title = name + ' ' + label + ' · 시설 관리 열기';
+        link.setAttribute('aria-label', link.title);
+    }
     function refresh() {
-        const card = root.document.getElementById('pump-status');
-        if (card) {
-            const result = classify(record, connected);
-            card.dataset.state = result.state;
-            root.document.getElementById('pump-status-text').textContent = result.amps ?? '—';
-            card.setAttribute('aria-label', '심정펌프 ' + result.text + ' · 시설 관리 열기');
-        }
-        const link = root.document.getElementById('mixer-status');
-        if (link) {
-            const state = mixerState(mixer, connected);
-            const label = {ok: '전류 정상', alert: '전류 이상', unavailable: '수신 확인 필요'}[state];
-            link.dataset.state = state;
-            link.title = '기액혼합기 02 ' + label + ' · 시설 관리 열기';
-            link.setAttribute('aria-label', link.title);
-        }
+        const pump = classify(record, connected);
+        showLight('pump-status', '심정펌프', pump.state, pump.text);
+        const state = mixerState(mixer, connected);
+        const label = {ok: '전류 정상', alert: '전류 이상', unavailable: '수신 확인 필요'}[state];
+        showLight('mixer-status', '기액혼합기 02', state, label);
     }
     function start(database) {
         if (started) return;
