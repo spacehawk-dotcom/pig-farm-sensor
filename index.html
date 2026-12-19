@@ -35,20 +35,141 @@
             #grower-temperature-warning { border: 1px solid #f59e0b; border-radius: 12px; padding: 12px; background: #fffbeb; color: #92400e; font-size: 13px; font-weight: 700; }
             #grower-temperature-warning[data-state="stale"] { border-color: #ef4444; background: #fff1f2; color: #b91c1c; }
             #grower-temperature-warning a { display: inline-block; margin-top: 6px; text-decoration: underline; }
-            .farm-live-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(4px, 1.6vw, 8px); }
-            .farm-live-link { min-width: 0; display: flex; align-items: center; justify-content: center; gap: clamp(4px, 1.3vw, 8px); padding: 6px 2px; min-height: 44px; background: white; border: 1px solid #99d8cf; border-radius: 12px; box-shadow: 0 1px 2px #0000000d; font-size: clamp(12px, 3.5vw, 15px); font-weight: 800; color: #115e59; white-space: nowrap; }
-            .farm-live-link:focus-visible { outline: 2px solid #0d9488; outline-offset: 2px; }
-            .facility-light { width: 12px; height: 12px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; box-shadow: 0 0 0 3px #f1f5f9; }
-            .farm-live-link[data-state="ok"] .facility-light { background: #059669; box-shadow: 0 0 0 3px #d1fae5; }
+            /* 사육현황 컬러 팝 — 하위 팝업과 돈방 내부는 기존 스타일 유지 */
+            body.farm-home { background: #f5f7ff; }
+            .pop-head, .pop-main {
+                --ink: #192947;
+                --soft: #566680;
+                --radius: 17px;
+                --icon: 47px;
+                width: 100%;
+                max-width: 720px;
+                margin-inline: auto;
+                color: var(--ink);
+                font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+                letter-spacing: -.04em;
+                font-variant-numeric: tabular-nums;
+                line-height: 1.35;
+                font-size: 14px;
+            }
+            .pop-head {
+                position: sticky; top: 0; z-index: 30; background: #f5f7ff;
+                display: flex; align-items: center; gap: 7px; min-height: 62px; padding: 0 min(4vw, 22px);
+            }
+            .pop-head h1 { font-weight: 800; font-size: clamp(16px, 4.55vw, 19px); letter-spacing: -.065em; }
+            .pop-head time { margin-left: auto; color: #606e88; font-size: 11.5px; font-weight: 600; }
+            .pop-head button { display: grid; place-items: center; height: 44px; width: 32px; color: #167c58; }
+            .pop-main {
+                padding: 0 min(3.8vw, 20px) 17px;
+                background: radial-gradient(ellipse 90% 410px at 0 115px, #deecff, transparent),
+                            radial-gradient(ellipse 105% 445px at 100% 390px, #e6e5ff, transparent);
+            }
+            .pop-hero {
+                background: linear-gradient(112deg, #233a79, #4444ad 66%, #7369da);
+                color: white; position: relative; isolation: isolate; overflow: hidden;
+                border-radius: 21px; padding: 15px min(5vw, 28px); display: flex;
+                flex-direction: column; justify-content: center; min-height: clamp(102px, 25vw, 134px);
+            }
+            .pop-scene { position: absolute; right: 0; bottom: 0; width: min(65%, 322px); z-index: -1; }
+            .pop-hero > span { font-size: 13px; color: #e5ecff; font-weight: 700; margin-bottom: 4px; }
+            .pop-hero strong { font-size: clamp(34px, 9.5vw, 41px); line-height: 1.15; font-weight: 800; }
+            .pop-hero small { font-size: 15px; margin-left: 5px; font-weight: 600; }
+            .farm-live-links, .pop-sows, #status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+            .farm-live-links, #grower-temperature-warning { margin-top: 9px; }
+            .farm-live-link {
+                display: flex; align-items: center; justify-content: center; gap: 7px;
+                font-size: clamp(12px, 3.4vw, 14px); font-weight: 750; background: white;
+                border-radius: 13px; min-height: 44px; box-shadow: 0 2px 5px #19397308;
+            }
+            .farm-live-link:first-child { color: #3d50b4; }
+            .facility-light { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; flex: none; box-shadow: 0 0 0 3px #f1f5f9; }
+            .farm-live-link[data-state="ok"] .facility-light { background: #13bc83; box-shadow: 0 0 0 3px #d8f9eb, inset 0 -1px 1px #21846455; }
             .farm-live-link:is([data-state="zero"], [data-state="alert"]) .facility-light { background: #dc2626; box-shadow: 0 0 0 3px #fecaca; }
             .farm-live-link[data-state="unavailable"] .facility-light { background: #f59e0b; box-shadow: 0 0 0 3px #fef3c7; }
-            .farm-live-link:is([data-state="zero"], [data-state="alert"]) { border-color: #ef4444; background: #fff1f2; }
+            .farm-live-link:is([data-state="zero"], [data-state="alert"]) { color: #ac2344; background: #ffe4eb; }
+            .pop-quick { display: grid; grid-template-columns: 1fr .78fr 1.22fr 1fr; gap: 2px; margin: 16px -1.5% 17px; }
+            .pop-quick a {
+                display: flex; align-items: center; flex-direction: column; gap: 7px;
+                font-size: clamp(11.5px, 3.18vw, 13px); font-weight: 700; word-break: keep-all;
+            }
+            .pop-icon {
+                display: grid; place-items: center; width: var(--icon); height: var(--icon);
+                border-radius: 30%; background: linear-gradient(148deg, var(--wash), var(--hue) 80%);
+                box-shadow: 0 4px 9px color-mix(in srgb, var(--hue) 24%, transparent), inset 0 1px 2px #ffffffa8, inset 0 -2px 1px #09173418;
+                color: #fff; overflow: hidden; position: relative; flex: none;
+            }
+            .pop-icon::before { content: ""; position: absolute; width: 135%; height: 90%; left: -20%; top: -43%; border-radius: 50%; background: #ffffff1a; transform: rotate(-12deg); }
+            .pop-icon svg { width: 61%; height: 61%; position: relative; filter: drop-shadow(0 1px 1px #23284525); stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+            .stock-tile, .pop-calendar, .pop-records, .pop-rooms { background: #fff; border-radius: var(--radius); box-shadow: 0 3px 10px #162c5d08; }
+            .stock-tile, .stock-value { display: flex; flex-direction: column; align-items: center; }
+            .stock-value { gap: 5px; width: 100%; padding: 11px 1px; flex: 1; justify-content: flex-start; }
+            .stock-label { font-size: clamp(11.5px, 3.2vw, 13px); font-weight: 700; display: flex; align-items: center; gap: 4px; color: #4f607c; min-height: 27px; line-height: 1.2; }
+            .stock-label svg { height: 23px; width: 23px; color: var(--tone); stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; fill: color-mix(in srgb, var(--tone) 13%, white); }
+            .stock-label small { display: block; font-size: 10px; line-height: 1.05; }
+            .stock-value strong { font-size: clamp(22px, 6.4vw, 27px); line-height: 1.1; font-weight: 800; }
+            .stock-value strong small { font-size: 11px; color: var(--soft); font-weight: 500; margin-left: 3px; }
+            .pop-parity { margin: -7px 0 5px; padding: 4px 12px; background: #fff0f6; color: #a7295e; border-radius: 9px; font-size: 11px; font-weight: 700; }
+            .pop-sows { margin: 8px 0 13px; }
+            .pop-sows button { display: flex; gap: 5px; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; background: var(--bg); color: var(--fg); min-height: 44px; border-radius: 13px; }
+            .pop-sows strong { font-size: 18px; margin-right: 1px; }
+            .pop-calendar, .pop-records, .pop-rooms, .pop-reports { margin-top: 10px; }
+            .pop-calendar { padding: 3px 11px 4px; }
+            .pop-tabs { display: grid; grid-template-columns: 1fr 1.15fr; gap: 6px; margin-bottom: 10px; border-bottom: 1px solid #e6ebf5; }
+            .pop-tabs button { font-size: clamp(11.5px, 3.27vw, 14px); font-weight: 750; min-height: 44px; color: var(--soft); border-bottom: 3px solid transparent; padding-top: 3px; }
+            .pop-tabs button[aria-pressed="true"] { color: #484ec1; border-color: #5558d1; }
+            .pop-weeks { display: flex; gap: 7px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; }
+            .pop-weeks button { flex: 0 0 calc((100% - 14px)/3); scroll-snap-align: start; border-radius: 11px; background: #f3f5ff; display: grid; gap: 3px; padding: 8px 0; color: #525f7b; font-size: 11.5px; font-weight: 600; }
+            .pop-weeks strong { font-size: 19px; color: #4247a8; }
+            .pop-weeks button > span > span { display: block; color: var(--soft); margin-top: 2px; }
+            .pop-weeks small { font-size: 11px; padding-left: 2px; }
+            #weekly-nursing-list button { background: #e7f9f3; }
+            #weekly-nursing-list strong { color: #11795e; }
+            .pop-weeks p { margin: auto; padding: 12px; font-size: 12px; color: var(--soft); }
+            .week-tools { display: flex; align-items: center; justify-content: space-between; min-height: 34px; font-size: 11px; color: var(--soft); }
+            .week-tools button { display: inline-flex; align-items: center; gap: 4px; color: #4247a8; padding: 8px; font-weight: 700; }
+            .week-tools svg { width: 14px; height: 14px; }
+            .pop-records > section, .pop-rooms > section + section { border-top: 1px solid #edf0fa; }
+            .pop-row, .pop-row > button, .room-heading, .room-heading button, .room-controls, .room-controls a { display: flex; align-items: center; gap: 8px; }
+            .pop-row, .room-heading { min-height: 51px; padding: 0 13px; flex-wrap: wrap; font-weight: 700; font-size: 13px; }
+            .pop-row .pop-icon { --icon: 30px; }
+            .pop-row > button, .room-heading button { min-height: 44px; flex: 1; text-align: left; }
+            .pop-row small { color: var(--soft); font-size: 11px; font-weight: 500; }
+            .row-tools { display: flex; align-items: center; gap: 2px; color: #414db5; font-size: 12px; }
+            .row-tools button { padding: 0 7px; min-height: 44px; }
+            .pop-chevron, .batch-section-chevron { width: 15px; height: 15px; color: #8191ab; transition: transform .2s; flex: none; }
+            .room-heading { justify-content: space-between; font-size: 14px; }
+            .room-heading h2 { flex: 1; min-width: 70px; }
+            .room-heading button { width: 100%; }
+            .room-list:not(.hidden) { padding: 0 10px 12px; }
+            .room-list:not(.hidden)::before { content: "칸 터치 시 기록/이동"; grid-column: 1/-1; font-size: 11px; color: var(--soft); }
+            .room-controls { gap: 12px; }
+            .room-controls a { --icon: 24px; gap: 4px; color: #08756b; min-height: 44px; font-size: 12px; }
+            .room-controls a + a { color: #424dc2; }
+            .pop-reports { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+            .pop-reports button { background: #e4e9fd; color: #404e95; font-size: 13px; font-weight: 700; border-radius: 14px; min-height: 46px; }
+            .pop-main :is(a, button):active { filter: brightness(.93); }
+            @media (max-width: 520px) {
+                .pop-row small { display: none; }
+            }
+            @media (max-width: 365px) {
+                .pop-row, .room-heading { padding: 0 8px; gap: 4px; }
+                .pop-row > button { font-size: 12px; gap: 5px; }
+                .pop-head { gap: 4px; }
+                .pop-head time { font-size: 11px; }
+                .row-tools button { padding: 0 5px; }
+            }
+            @media (min-width: 640px) {
+                #status-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+                .pop-weeks button { flex-basis: calc((100% - 28px)/5); }
+                .pop-quick { grid-template-columns: repeat(4, 1fr); }
+                .room-list:not(.hidden) { padding-inline: 7px; }
+            }
             .modal-animate { animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
             @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
             input, select, textarea { font-size: 16px !important; outline: none; }
             #replacement-count { font-size: 30px !important; }
             #replacement-count:focus { outline: 2px solid #2563eb; }
-            #status-grid > div > span { text-align: center; word-break: keep-all; }
+
             .pen-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; flex: 1; }
             .pen-box { aspect-ratio: 1; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; color: white; transition: all 0.2s; border: 1px solid rgba(0,0,0,0.05); position: relative; overflow: hidden; cursor: pointer; }
             .pen-empty { background-color: #f1f5f9; color: #cbd5e1; border: 1px dashed #cbd5e1; }
@@ -72,31 +193,47 @@
         <script src="batch-transfers.js?v=20261216-gestation"></script>
         <script src="batch-history.js?v=20261218-1"></script>
 </head>
-    <body class="bg-slate-100 text-slate-900 min-h-screen pb-24">
-        <!-- 상단 헤더 -->
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 px-5 py-4 shadow-sm">
-            <div class="max-w-2xl mx-auto flex justify-between items-center">
-                <div>
-                    <div class="flex items-center gap-2">
-                        <h1 class="text-xl font-black text-slate-800 tracking-tight">성암농장 사육 현황</h1>
-                        <button onclick="window.openModal('shipment_history')" class="p-1.5 bg-green-50 text-green-600 rounded-lg hover:bg-green-100 transition-colors active:scale-95" title="엑셀 리포트 관리">
-                            <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
-                        </button>
-                    </div>
-                    <p id="current-date" class="text-xs text-slate-500 font-semibold mt-0.5"></p>
-                </div>
-                <div class="bg-slate-800 px-4 py-2 rounded-xl shadow-md flex items-center">
-                    <span id="total-pigs-label" class="text-white text-[11px] font-bold tracking-wide whitespace-nowrap">로딩 중...</span>
-                </div>
-            </div>
+    <body class="farm-home text-slate-900 min-h-screen pb-12">
+        <header class="pop-head">
+            <svg width="31" height="31" viewBox="0 0 36 36" fill="#4754ce" aria-hidden="true"><path d="M18 31C5 31 2 22 2 11c10 1 17 5 18 15L10 19l8 12Z"/><path d="M14 12C18 5 25 3 34 3c0 12-2 22-12 25l-1-7 7-11-9 8Z"/></svg>
+            <h1>성암농장 사육 현황</h1>
+            <time id="current-date"></time>
+            <button type="button" onclick="window.openModal('shipment_history')" title="엑셀 리포트 관리" aria-label="엑셀 리포트 관리">
+                <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M8 3h8l5 5v12H8M16 3v5h5M15 12h5m-5 4h5"/><rect x="1" y="7" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/><path d="m5 10 4 6m0-6-4 6" stroke="#fff" stroke-width="1.5"/></svg>
+            </button>
         </header>
 
-        <!-- 메인 콘텐츠 영역 -->
-        <main class="max-w-2xl mx-auto p-4 space-y-6">
-            <!-- 시설 바로가기 -->
+        <main class="pop-main">
+            <section class="pop-hero" id="total-pigs-label" aria-label="총 재고">
+                <span>총 재고</span>
+                <strong><span id="pop-total">—</span><small>두</small></strong>
+                <svg class="pop-scene" viewBox="0 0 240 105" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="sun-sf" x2="0" y2="1"><stop stop-color="#fff5c2"/><stop offset="1" stop-color="#ffb49a"/></linearGradient>
+                    <linearGradient id="hill-sf"><stop stop-color="#7877dc" stop-opacity="0"/><stop offset="1" stop-color="#b6aaff"/></linearGradient>
+                    <linearGradient id="field-sf"><stop stop-color="#6969c6" stop-opacity="0"/><stop offset="1" stop-color="#253679"/></linearGradient>
+                  </defs>
+                  <circle cx="188" cy="44" r="26" fill="#e2c5ff" opacity=".18"/><circle cx="188" cy="44" r="19" fill="url(#sun-sf)"/>
+                  <path d="M6 77Q50 42 105 56T181 59Q226 36 245 44V105H0Z" fill="url(#hill-sf)"/>
+                  <path d="M20 91Q91 52 153 70T248 53V105H0Z" fill="#666bd3"/>
+                  <path d="M0 103Q63 81 121 80T243 69V105H0Z" fill="url(#field-sf)"/>
+                  <g stroke="#f6f0ff" stroke-width="1.6" fill="none" stroke-linecap="round"><path d="M70 37q5-3 9 2 4-6 10-5m9-12q3-2 6 1 2-4 7-3"/></g>
+                  <path d="M167 75V46q10-15 20 0v29" fill="#c2cafa"/><path d="M167 46q10-16 20 0Z" fill="#374396"/><path d="M170 48v22" stroke="white" stroke-width="3" opacity=".6"/>
+                  <path d="M91 85V61l22-18 23 18v24Z" fill="#ffab97"/><path d="M136 61h43v24h-43Z" fill="#da797d"/><path d="M111 42h45l27 21h-47Z" fill="#343c8a"/>
+                  <path d="m87 64 26-22 25 21" fill="none" stroke="#fff7e3" stroke-width="3.4" stroke-linejoin="round"/>
+                  <path d="M103 85V67h20v18Z" fill="#3d4486" stroke="#ffebd9" stroke-width="2"/><path d="m103 67 20 18m0-18-20 18" stroke="#ffebd9" stroke-width="1.6"/>
+                  <path d="M110 55h7v7h-7Zm33 13h8v7h-8Zm18 0h8v7h-8Z" fill="#ffe7ac"/>
+                  <path d="M68 84V62m145 16V53" stroke="#2c437b" stroke-width="3"/>
+                  <g fill="#77cfbd"><ellipse cx="68" cy="62" rx="8" ry="14"/><ellipse cx="211" cy="57" rx="9" ry="17"/></g>
+                  <g fill="#326481"><ellipse cx="57" cy="73" rx="8" ry="11"/><ellipse cx="224" cy="66" rx="8" ry="13"/></g>
+                  <path d="M0 104Q70 77 148 88T244 79V106H0Z" fill="url(#field-sf)"/>
+                  <path d="M0 101Q73 74 176 93T251 86M30 106Q100 83 200 105M92 107Q166 77 248 77M139 107Q191 84 244 86" fill="none" stroke="#c2d6ff" stroke-width="1.4" opacity=".55"/>
+                </svg>
+            </section>
+
             <div class="farm-live-links">
                 <a href="http://homeassistant.tail27954d.ts.net/local/sungam-cctv.html" referrerpolicy="no-referrer" class="farm-live-link">
-                    <i data-lucide="video" class="w-4 h-4" aria-hidden="true"></i>CCTV
+                    <svg width="20" height="20" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><rect x="2" y="7" width="19" height="18" rx="4"/><path d="m23 13 7-5v16l-7-5Z"/></svg>CCTV
                 </a>
                 <a id="pump-status" data-state="loading" href="http://homeassistant.tail27954d.ts.net/local/sungam-facilities.html?v=20261218-mixer02" referrerpolicy="no-referrer" class="farm-live-link" aria-label="심정펌프 수신 대기 · 시설 관리 열기">
                     심정펌프 <span class="facility-light" aria-hidden="true"></span>
@@ -111,183 +248,171 @@
                 <div id="grower-temperature-warning-text" role="status" aria-live="polite"></div>
                 <a href="/env" referrerpolicy="no-referrer">온도 상태 확인</a>
             </section>
-            <section class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <a class="bg-white border border-slate-200 text-slate-700 font-black py-3.5 rounded-2xl shadow-sm flex justify-center items-center gap-1.5 hover:bg-slate-50 active:scale-95 transition-all text-[13px] sm:text-sm tracking-tight" href="/pigmom">
-                    <i data-lucide="clipboard-list" class="text-indigo-500 w-4 h-4 sm:w-5 sm:h-5"></i> 모돈(임신사)
-                </a>
-                <a class="bg-white border border-slate-200 text-slate-700 font-black py-3.5 rounded-2xl shadow-sm flex justify-center items-center gap-1.5 hover:bg-slate-50 active:scale-95 transition-all text-[13px] sm:text-sm tracking-tight" href="https://sungamfarm.netlify.app/feed">
-                    <i data-lucide="shopping-cart" class="text-amber-500 w-4 h-4 sm:w-5 sm:h-5"></i> 사료
-                </a>
-                <a class="bg-white border border-slate-200 text-slate-700 font-black py-3.5 rounded-2xl shadow-sm flex justify-center items-center gap-1.5 hover:bg-slate-50 active:scale-95 transition-all text-[13px] sm:text-sm tracking-tight" href="https://sungamfarm.netlify.app/breeding">
-                    <i data-lucide="flask-conical" class="text-teal-500 w-4 h-4 sm:w-5 sm:h-5"></i> 사양관리(첨가제)
-                </a>
-                <a class="bg-white border border-slate-200 text-slate-700 font-black py-3.5 rounded-2xl shadow-sm flex justify-center items-center gap-1.5 hover:bg-slate-50 active:scale-95 transition-all text-[13px] sm:text-sm tracking-tight" href="/env">
-                    <i data-lucide="thermometer" class="text-rose-500 w-4 h-4 sm:w-5 sm:h-5"></i> 온도
-                </a>
+            <nav class="pop-quick" aria-label="앱 바로가기">
+                <a href="/pigmom"><span class="pop-icon" style="--hue:#b83874;--wash:#ff959b"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ffffff50" d="M5 14 4 7l7 2q5-2 10 0l7-2-1 7c6 18-28 18-22 0Z"/><path d="M10 15v1m12-1v1"/><rect x="11" y="19" width="10" height="5" rx="2.5" fill="white" stroke="none"/></svg></span>모돈(임신사)</a>
+                <a href="https://sungamfarm.netlify.app/feed"><span class="pop-icon" style="--hue:#ce6408;--wash:#ffd365"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ffffff50" d="M10 4h12l-3 6q14 18-3 18T13 10Z"/><path d="M11 10h10m-5 4v10m-4-8 4 3 4-3m-8 4 4 3 4-3"/></svg></span>사료</a>
+                <a href="https://sungamfarm.netlify.app/breeding"><span class="pop-icon" style="--hue:#7936cc;--wash:#c897ff"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 4h10m-8 0v9L5 25q-1 3 3 3h16q4 0 3-3l-8-12V4M10 18h12"/><path fill="#ffffff70" stroke="none" d="M10 18h12l5 9H5Z"/><path d="M14 21h.2m4.8 3h.1"/></svg></span>사양관리(첨가제)</a>
+                <a href="/env"><span class="pop-icon" style="--hue:#de4a24;--wash:#ffb347"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="22" cy="10" r="4" fill="white" stroke="none"/><path d="M22 3V2m6 8h1m-3-5 1-1m-1 11 1 1M7 18V7a3.5 3.5 0 0 1 7 0v11a6 6 0 1 1-7 0Z"/><path d="M10.5 14v9"/><circle cx="10.5" cy="23" r="2.5" fill="white" stroke="none"/></svg></span>온도</a>
+            </nav>
+
+            <section id="status-grid" aria-label="사육 두수">
+                <div class="stock-tile" style="--tone:#da5486">
+                    <button class="stock-value" type="button" onclick="window.openModal('sow_list', 'sow')">
+                        <span class="stock-label"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 13 5 6q5 0 8 3 3-1 6 0 3-3 8-3l-1 7c7 20-27 20-20 0Z"/><path d="M11 15v1m10-1v1"/><rect x="11" y="19" width="10" height="5" rx="2.5"/><path d="M2 5c-3-5 4-5 4 0 1-5 7-5 4 0L6 8Z" fill="currentColor"/></svg><span>모돈</span></span>
+                        <strong><span id="pop-stock-sow">—</span><small>두</small></strong>
+                    </button>
+                    <button type="button" class="pop-parity" onclick="window.openModal('parity_distribution')">산차별</button>
+                </div>
+                <div class="stock-tile" style="--tone:#5562c9">
+                    <button class="stock-value" type="button" onclick="window.openModal('manual_stock', 'boar')">
+                        <span class="stock-label"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 13 5 6q5 0 8 3 3-1 6 0 3-3 8-3l-1 7c7 20-27 20-20 0Z"/><path d="M11 15v1m10-1v1"/><rect x="11" y="19" width="10" height="5" rx="2.5"/><path d="M22 9l7-7m-6 0h6v6"/></svg><span>웅돈</span></span>
+                        <strong><span id="pop-stock-boar">—</span><small>두</small></strong>
+                    </button>
+                </div>
+                <div class="stock-tile" style="--tone:#d7851c">
+                    <button class="stock-value" type="button" onclick="window.openModal('piglet_calc', 'piglet')">
+                        <span class="stock-label"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 13 5 6q5 0 8 3 3-1 6 0 3-3 8-3l-1 7c7 20-27 20-20 0Z"/><path d="M11 15v1m10-1v1"/><rect x="11" y="19" width="10" height="5" rx="2.5"/><path d="M26 2v6m-3-3h6"/></svg><span>자돈</span></span>
+                        <strong><span id="pop-stock-piglet">—</span><small>두</small></strong>
+                    </button>
+                </div>
+                <div class="stock-tile" style="--tone:#009586">
+                    <div class="stock-value">
+                        <span class="stock-label"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 13 5 6q5 0 8 3 3-1 6 0 3-3 8-3l-1 7c7 20-27 20-20 0Z"/><path d="M11 15v1m10-1v1"/><rect x="11" y="19" width="10" height="5" rx="2.5"/><path d="m19 7 4-4 3 2 4-4"/></svg><span>육성돈</span></span>
+                        <strong><span id="pop-stock-grower">—</span><small>두</small></strong>
+                    </div>
+                </div>
+                <div class="stock-tile" style="--tone:#904fc9">
+                    <button class="stock-value" type="button" onclick="window.openModal('replacement_stock', 'rep')">
+                        <span class="stock-label"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 13 5 6q5 0 8 3 3-1 6 0 3-3 8-3l-1 7c7 20-27 20-20 0Z"/><path d="M11 15v1m10-1v1"/><rect x="11" y="19" width="10" height="5" rx="2.5"/><path d="M16 1v5m-2.5-2.5h5"/></svg><span>후보돈<small>(임신사)</small></span></span>
+                        <strong><span id="pop-stock-rep">—</span><small>두</small></strong>
+                    </button>
+                </div>
+                <div class="stock-tile" style="--tone:#2977d1">
+                    <div class="stock-value">
+                        <span class="stock-label"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 27V13l5-7 7-3 7 3 5 7v14H4Zm7 0V16h10v11m-10-10 10 10m0-10L11 27"/><circle cx="16" cy="10" r="1.5"/></svg><span>후보사</span></span>
+                        <strong><span id="pop-stock-gilt_batch">—</span><small>두</small></strong>
+                    </div>
+                </div>
+            </section>
+            <section class="pop-sows" aria-label="모돈 현황">
+                <button type="button" style="--bg:#ffe4eb;--fg:#ae3356" onclick="window.openModal('sow_list', '재발')">재발<span><strong id="return-sow-count">—</strong>두</span></button>
+                <button type="button" style="--bg:#fff1d5;--fg:#945508" onclick="window.openModal('sow_list', '이유')">이유<span><strong id="awaiting-sow-count">—</strong>두</span></button>
+                <button type="button" style="--bg:#d7f6ea;--fg:#12684f" onclick="window.openModal('sow_list', '포유')">포유<span><strong id="nursing-sow-count">—</strong>두</span></button>
             </section>
 
-            <!-- 재고 카드 그리드 -->
-            <section id="status-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5"></section>
-
-            <!-- 모돈 핵심 지표 및 링크 -->
-            <section class="grid grid-cols-3 gap-2">
-                <div onclick="window.openModal('sow_list', '재발')" class="bg-white p-3 rounded-2xl border border-red-200 shadow-sm cursor-pointer active:scale-95 transition-all flex flex-col items-center justify-center gap-1 relative overflow-hidden h-24">
-                    <span class="text-sm font-black text-red-600">재발</span>
-                    <p class="text-2xl font-black text-slate-800"><span id="return-sow-count">0</span><span class="text-xs font-bold text-slate-400 ml-0.5">두</span></p>
+            <section class="pop-calendar" aria-label="주간 분만 및 이유">
+                <div class="pop-tabs">
+                    <button type="button" aria-pressed="true" aria-controls="farrow-panel" onclick="showWeekPanel(this)">주간 예상 분만 복수</button>
+                    <button type="button" aria-pressed="false" aria-controls="nursing-panel" onclick="showWeekPanel(this)">20일령(이유) 도래 복수</button>
                 </div>
-                <div onclick="window.openModal('sow_list', '이유')" class="bg-white p-3 rounded-2xl border border-amber-200 shadow-sm cursor-pointer active:scale-95 transition-all flex flex-col items-center justify-center gap-1 relative overflow-hidden h-24">
-                    <span class="text-sm font-black text-amber-600">이유</span>
-                    <p class="text-2xl font-black text-slate-800"><span id="awaiting-sow-count">0</span><span class="text-xs font-bold text-slate-400 ml-0.5">두</span></p>
+                <div id="farrow-panel">
+                    <div id="expected-farrowing-list" class="pop-weeks"></div>
+                    <div class="week-tools">
+                        <span>터치 시 기록 확인</span>
+                        <button type="button" onclick="window.exportExpectedFarrowToExcel()"><i data-lucide="download" aria-hidden="true"></i> 엑셀</button>
+                    </div>
                 </div>
-                <div onclick="window.openModal('sow_list', '포유')" class="bg-white p-3 rounded-2xl border border-emerald-200 shadow-sm cursor-pointer active:scale-95 transition-all flex flex-col items-center justify-center gap-1 relative overflow-hidden h-24">
-                    <span class="text-sm font-black text-emerald-600">포유</span>
-                    <p class="text-2xl font-black text-slate-800"><span id="nursing-sow-count">0</span><span class="text-xs font-bold text-slate-400 ml-0.5">두</span></p>
+                <div id="nursing-panel" hidden>
+                    <div id="weekly-nursing-list" class="pop-weeks"></div>
+                    <div class="week-tools">분만일 + 20일 기준</div>
                 </div>
             </section>
 
-            <!-- 주간 예상 분만 복수 -->
-            <section>
-                <div class="flex justify-between items-end mb-3 px-1">
-                    <h2 class="text-base font-black text-slate-800 flex items-center gap-2 w-full">
-                        <i data-lucide="calendar-heart" class="text-rose-500 w-5 h-5"></i> 주간 예상 분만 복수 
-                        <span class="text-[10px] text-rose-600 font-bold ml-1 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-100 hidden sm:inline">터치 시 기록 확인</span>
-                        <button onclick="window.exportExpectedFarrowToExcel()" class="ml-auto text-[11px] font-black bg-rose-50 text-rose-700 px-2 py-1 rounded-lg border border-rose-100 flex items-center gap-1 active:scale-95 transition-all">
-                            <i data-lucide="download" class="w-3.5 h-3.5"></i> 엑셀
+            <div class="pop-records">
+                <a href="https://sungamfarm.netlify.app/feeders.html" class="pop-row">
+                    <span class="pop-icon" style="--hue:#0d9877;--wash:#6ad8ad"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 16h6l4-10 6 21 4-11h6"/></svg></span>모돈 급이기 현황
+                    <i data-lucide="chevron-right" class="ml-auto w-4 h-4 text-slate-400" aria-hidden="true"></i>
+                </a>
+                <section>
+                    <div class="pop-row">
+                        <button type="button" aria-expanded="false" aria-controls="manual-weaning-container" onclick="window.toggleSection('manual-weaning-container')">
+                            <span class="pop-icon" style="--hue:#6544cf;--wash:#bca1fd"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 4h18v24H7zM11 11h10m-10 5h10m-10 5h6"/></svg></span>주간 이유 성적
+                            <small>수기 기록</small>
+                            <i data-lucide="chevron-down" id="manual-weaning-chevron" class="pop-chevron" aria-hidden="true"></i>
                         </button>
-                    </h2>
-                </div>
-                <div id="expected-farrowing-list" class="flex overflow-x-auto gap-3 pb-2 no-scrollbar"></div>
-            </section>
-
-            <!-- 주간이유 대기(20일령 도래) 복수 -->
-            <section>
-                <div class="flex justify-between items-end mb-3 px-1">
-                    <h2 class="text-base font-black text-slate-800 flex items-center gap-2">
-                        <i data-lucide="baby" class="text-emerald-500 w-5 h-5"></i> 20일령(이유) 도래 복수
-                        <span class="text-[10px] text-emerald-600 font-bold ml-1 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100">분만일+20일 기준</span>
-                    </h2>
-                </div>
-                <div id="weekly-nursing-list" class="flex overflow-x-auto gap-3 pb-2 no-scrollbar"></div>
-            </section>
-
-            <a href="https://sungamfarm.netlify.app/feeders.html" class="w-full flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-4 rounded-2xl shadow-sm font-black text-base hover:bg-emerald-100 active:scale-[0.99] transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
-                <span class="flex items-center gap-2"><i data-lucide="activity" class="text-emerald-600 w-5 h-5" aria-hidden="true"></i>모돈 급이기 현황</span>
-                <i data-lucide="chevron-right" class="text-emerald-600 w-5 h-5" aria-hidden="true"></i>
-            </a>
-
-            <!-- 주간 이유 성적 (수기기록) - 아코디언 카드 (기본 닫힘) -->
-            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-                <div class="w-full flex justify-between items-center px-4 py-3 border-b border-transparent">
-                    <button onclick="window.toggleSection('manual-weaning-container')" class="flex items-center gap-2 text-base font-black text-blue-800 hover:opacity-80 transition-opacity outline-none text-left flex-1">
-                        <i data-lucide="clipboard-list" class="text-blue-500 w-5 h-5"></i>
-                        주간 이유 성적 <span class="text-[10px] bg-blue-50 text-blue-500 px-1.5 py-0.5 rounded font-bold border border-blue-100 hidden sm:inline">수기 기록</span>
-                        <i data-lucide="chevron-down" id="manual-weaning-chevron" class="w-4 h-4 text-slate-400 transition-transform duration-300 ml-1"></i>
-                    </button>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <button onclick="window.openModal('weaning_record')" class="bg-blue-50 text-blue-600 px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all hover:bg-blue-100 border border-blue-100"><i data-lucide="plus" class="w-3 h-3"></i> 추가</button>
-                        <button onclick="window.exportWeaningToExcel()" class="bg-blue-600 text-white px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all hover:bg-blue-700 shadow-sm"><i data-lucide="download" class="w-3 h-3"></i> 엑셀</button>
+                        <div class="row-tools">
+                            <button type="button" onclick="window.openModal('weaning_record')">추가</button>
+                            <button type="button" onclick="window.exportWeaningToExcel()">엑셀</button>
+                        </div>
                     </div>
-                </div>
-                <!-- 기본적으로 hidden 클래스가 부여되어 닫혀있음 -->
-                <div id="manual-weaning-container" class="hidden px-4 pb-4 border-t border-slate-100 pt-3 bg-slate-50/30">
-                    <div id="manual-weaning-list" class="flex overflow-x-auto gap-2 pb-1 snap-x no-scrollbar"></div>
-                </div>
-            </section>
-
-            <!-- 출하 기록 및 예정 - 아코디언 카드 (기본 닫힘) -->
-            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-                <div class="w-full flex justify-between items-center px-4 py-3 border-b border-transparent">
-                    <button onclick="window.toggleSection('recent-shipment-container')" class="flex items-center gap-2 text-base font-black text-slate-800 hover:opacity-80 transition-opacity outline-none text-left flex-1">
-                        <i data-lucide="truck" class="text-blue-500 w-5 h-5"></i>
-                        출하 기록 및 예정 <span class="text-[10px] text-blue-600 font-bold bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100 hidden sm:inline">상세 확인</span>
-                        <i data-lucide="chevron-down" id="recent-shipment-chevron" class="w-4 h-4 text-slate-400 transition-transform duration-300 ml-1"></i>
-                    </button>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <button onclick="window.openModal('shipment_log_export')" class="bg-blue-50 text-blue-700 px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all hover:bg-blue-100 border border-blue-100"><i data-lucide="download" class="w-3 h-3"></i> 기록</button>
-                        <button onclick="window.openModal('expected_shipment_monthly')" class="bg-purple-50 text-purple-700 px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all hover:bg-purple-100 border border-purple-100"><i data-lucide="trending-up" class="w-3 h-3"></i> 예측</button>
+                    <div id="manual-weaning-container" class="hidden px-4 pb-4 border-t border-slate-100 pt-3 bg-slate-50/30">
+                        <div id="manual-weaning-list" class="flex overflow-x-auto gap-2 pb-1 snap-x no-scrollbar"></div>
                     </div>
-                </div>
-                <!-- 기본적으로 hidden 클래스가 부여되어 닫혀있음 -->
-                <div id="recent-shipment-container" class="hidden px-4 pb-4 border-t border-slate-100 pt-3 bg-slate-50/30">
-                    <div id="recent-shipment-list" class="flex overflow-x-auto gap-3 pb-1 no-scrollbar"></div>
-                </div>
-            </section>
+                </section>
+                <section>
+                    <div class="pop-row">
+                        <button type="button" aria-expanded="false" aria-controls="recent-shipment-container" onclick="window.toggleSection('recent-shipment-container')">
+                            <span class="pop-icon" style="--hue:#2058d1;--wash:#6ea9ff"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 7h15v15H3ZM18 12h6l5 6v4H18M6 24a3 3 0 1 0 6 0 3 3 0 1 0-6 0m15 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg></span>출하 기록 및 예정
+                            <small>상세 확인</small>
+                            <i data-lucide="chevron-down" id="recent-shipment-chevron" class="pop-chevron" aria-hidden="true"></i>
+                        </button>
+                        <div class="row-tools">
+                            <button type="button" onclick="window.openModal('shipment_log_export')">기록</button>
+                            <button type="button" onclick="window.openModal('expected_shipment_monthly')">예측</button>
+                        </div>
+                    </div>
+                    <div id="recent-shipment-container" class="hidden px-4 pb-4 border-t border-slate-100 pt-3 bg-slate-50/30">
+                        <div id="recent-shipment-list" class="flex overflow-x-auto gap-3 pb-1 no-scrollbar"></div>
+                    </div>
+                </section>
+                <section>
+                    <div class="pop-row">
+                        <button type="button" id="daily-accident-toggle" aria-expanded="false" aria-controls="daily-accident-list" onclick="window.toggleBatchSection('daily-accident')" class="batch-section-toggle">
+                            <span class="pop-icon" style="--hue:#cf4461;--wash:#ff9d83"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26h24M8 20v-5m8 5V5m8 15V9"/></svg></span>일별 도태/폐사 현황
+                            <small>최근 10일 집계</small>
+                            <svg class="batch-section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        <div class="row-tools">
+                            <button type="button" onclick="window.openModal('accident_monthly_summary')">월별 통계</button>
+                        </div>
+                    </div>
+                    <div id="daily-accident-list" class="hidden flex overflow-x-auto gap-3 p-3 no-scrollbar"></div>
+                </section>
+            </div>
 
-            <!-- 일별 도태/폐사 현황 그리드 -->
-            <section>
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-3 px-1">
-                    <div class="flex items-center gap-2">
-                        <h2 class="text-base font-black text-slate-800">
-                            <button type="button" id="daily-accident-toggle" aria-expanded="false" aria-controls="daily-accident-list" onclick="window.toggleBatchSection('daily-accident')" class="batch-section-toggle flex items-center gap-2 py-1 hover:text-red-600 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
-                                <i data-lucide="skull" class="text-red-500 w-5 h-5" aria-hidden="true"></i> 일별 도태/폐사 현황
-                                <svg class="batch-section-chevron w-4 h-4 text-slate-400 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            <div class="pop-rooms">
+                <section>
+                    <div id="weaning-header" class="room-heading">
+                        <h2>
+                            <button type="button" id="weaning-toggle" aria-expanded="false" aria-controls="weaning-list" onclick="window.toggleBatchSection('weaning')" class="batch-section-toggle">
+                                <svg class="batch-section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                이유사
                             </button>
                         </h2>
-                        <span class="text-[10px] text-red-600 font-bold ml-1 bg-red-50 px-1.5 py-0.5 rounded border border-red-100 hidden sm:inline">최근 10일 집계</span>
                     </div>
-                    <button onclick="window.openModal('accident_monthly_summary')" class="ml-auto text-[11px] font-black bg-red-50 text-red-700 px-2 py-1 rounded-lg border border-red-100 flex items-center gap-1 active:scale-95 transition-all">
-                        <i data-lucide="calendar" class="w-3.5 h-3.5"></i> 월별 통계
-                    </button>
-                </div>
-                <div id="daily-accident-list" class="hidden flex overflow-x-auto gap-3 pb-2 no-scrollbar"></div>
-            </section>
-
-            <!-- 이유사 돈방 배치도 -->
-            <section>
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-3 px-1" id="weaning-header">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <h2 class="text-base font-black text-slate-800">
-                            <button type="button" id="weaning-toggle" aria-expanded="false" aria-controls="weaning-list" onclick="window.toggleBatchSection('weaning')" class="batch-section-toggle flex items-center gap-2 py-1 hover:text-emerald-600 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500">
-                                <span class="w-3 h-3 bg-emerald-500 rounded-sm" aria-hidden="true"></span>이유사
-                                <svg class="batch-section-chevron w-4 h-4 text-slate-400 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    <div id="weaning-list" class="room-list hidden grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                </section>
+                <section>
+                    <div id="grower-header" class="room-heading">
+                        <h2>
+                            <button type="button" id="grower-toggle" aria-expanded="false" aria-controls="grower-list" onclick="window.toggleBatchSection('grower')" class="batch-section-toggle">
+                                <svg class="batch-section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                육성사
                             </button>
                         </h2>
-                        <span class="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100">칸 터치 시 기록/이동</span>
+                        <div class="room-controls">
+                            <a href="http://homeassistant.tail27954d.ts.net/local/sungam-kunok.html" referrerpolicy="no-referrer" title="근옥 제어 앱 열기 · Tailscale 연결 필요"><span class="pop-icon" style="--hue:#008a84;--wash:#5cdbad"><svg viewBox="0 0 32 32" aria-hidden="true"><g fill="white" stroke="none"><circle cx="16" cy="16" r="3"/><path id="sf-wing" d="M14 12Q7 2 17 2q9 1 1 10Z"/><use href="#sf-wing" transform="rotate(90 16 16)"/><use href="#sf-wing" transform="rotate(180 16 16)"/><use href="#sf-wing" transform="rotate(270 16 16)"/></g></svg></span>근옥제어</a>
+                            <a href="http://homeassistant.tail27954d.ts.net/local/sungam-winch.html" referrerpolicy="no-referrer" title="윈치 제어 앱 열기 · Tailscale 연결 및 HA 관리자 로그인 필요"><span class="pop-icon" style="--hue:#3d45c9;--wash:#91a5ff"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 26V6m-6 6 6-6 6 6m6-6v20m-6-6 6 6 6-6" stroke-width="3.6"/></svg></span>윈치제어</a>
+                        </div>
                     </div>
-                </div>
-                <div id="weaning-list" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
-            </section>
-
-            <!-- 육성사 돈방 배치도 -->
-            <section>
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-3 px-1" id="grower-header">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <h2 class="text-base font-black text-slate-800">
-                            <button type="button" id="grower-toggle" aria-expanded="false" aria-controls="grower-list" onclick="window.toggleBatchSection('grower')" class="batch-section-toggle flex items-center gap-2 py-1 hover:text-indigo-600 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">
-                                <span class="w-3 h-3 bg-indigo-500 rounded-sm" aria-hidden="true"></span>육성사
-                                <svg class="batch-section-chevron w-4 h-4 text-slate-400 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    <div id="grower-list" class="room-list hidden grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                </section>
+                <section>
+                    <div id="gilt-header" class="room-heading">
+                        <h2>
+                            <button type="button" id="gilt-toggle" aria-expanded="false" aria-controls="gilt-list" onclick="window.toggleBatchSection('gilt')" class="batch-section-toggle">
+                                <svg class="batch-section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                                후보사
                             </button>
                         </h2>
-                        <span class="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">칸 터치 시 기록/이동</span>
                     </div>
-                    <div class="flex shrink-0 items-center gap-2">
-                        <a href="http://homeassistant.tail27954d.ts.net/local/sungam-kunok.html" referrerpolicy="no-referrer" title="근옥 제어 앱 열기 · Tailscale 연결 필요" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">근옥제어 ↗</a>
-                        <a href="http://homeassistant.tail27954d.ts.net/local/sungam-winch.html" referrerpolicy="no-referrer" title="윈치 제어 앱 열기 · Tailscale 연결 및 HA 관리자 로그인 필요" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">윈치제어 ↗</a>
-                    </div>
-                </div>
-                <div id="grower-list" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
-            </section>
+                    <div id="gilt-list" class="room-list hidden grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                </section>
+            </div>
 
-            <!-- 후보사 돈방 배치도 -->
-            <section>
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-3 px-1" id="gilt-header">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <h2 class="text-base font-black text-slate-800">
-                            <button type="button" id="gilt-toggle" aria-expanded="false" aria-controls="gilt-list" onclick="window.toggleBatchSection('gilt')" class="batch-section-toggle flex items-center gap-2 py-1 hover:text-purple-600 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-500">
-                                <span class="w-3 h-3 bg-purple-500 rounded-sm" aria-hidden="true"></span>후보사
-                                <svg class="batch-section-chevron w-4 h-4 text-slate-400 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-                            </button>
-                        </h2>
-                        <span class="text-[10px] text-purple-600 font-bold bg-purple-50 px-1.5 py-0.5 rounded border border-purple-100">칸 터치 시 기록/이동</span>
-                    </div>
-                </div>
-                <div id="gilt-list" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
-            </section>
-
-            <!-- 일령 분석 및 변동 통계 기록 -->
-            <section class="pt-4 border-t border-slate-200 mt-8 grid grid-cols-2 gap-3">
-                <button onclick="window.openModal('daily_history')" class="w-full bg-white border border-slate-200 text-slate-600 font-bold py-4 rounded-2xl shadow-sm flex flex-col justify-center items-center gap-2 hover:bg-slate-50 active:scale-95 transition-all text-[13px]"><i data-lucide="history" class="w-6 h-6 text-slate-400"></i> 재고 변경 내역</button>
-                <button onclick="window.openModal('age_distribution')" class="w-full bg-white border border-slate-200 text-slate-600 font-bold py-4 rounded-2xl shadow-sm flex flex-col justify-center items-center gap-2 hover:bg-slate-50 active:scale-95 transition-all text-[13px]"><i data-lucide="bar-chart-2" class="w-6 h-6 text-blue-400"></i> 일령별 두수 분포</button>
+            <section class="pop-reports">
+                <button type="button" onclick="window.openModal('daily_history')">재고 변경 내역</button>
+                <button type="button" onclick="window.openModal('age_distribution')">일령별 두수 분포</button>
             </section>
         </main>
 
@@ -780,6 +905,7 @@
                 const container = document.getElementById(id), chevron = document.getElementById(id.replace('-container', '-chevron'));
                 if (container) {
                     container.classList.toggle('hidden');
+                    document.querySelector(`button[aria-controls="${id}"]`)?.setAttribute('aria-expanded', String(!container.classList.contains('hidden')));
                     if (chevron) { chevron.style.transform = container.classList.contains('hidden') ? 'rotate(0deg)' : 'rotate(180deg)'; }
                 }
             };
@@ -839,7 +965,11 @@
             };
 
             async function init() {
-                document.getElementById('current-date').innerText = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+                const dateLabel = document.getElementById('current-date');
+                const today = new Date();
+                dateLabel.innerText = today.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
+                dateLabel.dateTime = utils.getTodayStr();
+                dateLabel.title = today.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
                 if (typeof lucide !== 'undefined') lucide.createIcons();
                 if (isLocalEnv) {
                     state.sowList = [{ dbId: 'sow_122', sowNo: '122', parity: 1, currentStatus: '포유', matingDate: '2026-02-08', history: [{ parity: 1, date: '2026-06-03', born: 0, weaned: '이동', move: '이유' }] }];
@@ -972,17 +1102,14 @@
                 state.stocks.gilt_batch = state.gBatches.find(b => b.id === 8)?.pigs || 0;
                 state.stocks.sow = state.sowCache.sowCount; state.stocks.replacement = replacementCount(state.stocks);
                 state.stocks.boar = Number(state.stocks.boar) || 0;
-                document.getElementById('total-pigs-label').innerText = `총 재고: ${(state.stocks.sow + state.stocks.replacement + state.stocks.boar + state.stocks.piglet + state.stocks.grower + state.stocks.gilt_batch).toLocaleString()}두`;
-                const cards = [
-                    { id: 'sow', l: '모돈', v: state.stocks.sow, a: 'sow_list' },
-                    { id: 'boar', l: '웅돈', v: state.stocks.boar, a: 'manual_stock' },
-                    { id: 'piglet', l: '자돈', v: state.stocks.piglet, a: 'piglet_calc' },
-                    { id: 'grower', l: '육성돈', v: state.stocks.grower, a: '' },
-                    { id: 'rep', l: '후보돈<br>(임신사)', v: state.stocks.replacement, a: 'replacement_stock' },
-                    { id: 'gilt_batch', l: '후보사', v: state.stocks.gilt_batch, a: '' }
-                ];
-                document.getElementById('status-grid').innerHTML = cards.map(x => `<div onclick="window.openModal('${x.a}', '${x.id}')" class="bg-white p-2 rounded-xl shadow-sm border border-slate-100 cursor-pointer h-24 flex flex-col justify-center items-center active:scale-95 transition-transform relative"><span class="text-[14px] font-black text-blue-600 tracking-tighter mb-0.5">${x.l}</span><p class="text-xl sm:text-2xl font-black text-slate-800 leading-none">${(x.v || 0).toLocaleString()}</p>${x.id === 'sow' ? `<button onclick="event.stopPropagation(); window.openModal('parity_distribution')" class="mt-1 text-[9px] font-black bg-blue-50 text-blue-600 px-2 py-0.5 rounded-md hover:bg-blue-100 active:scale-95 transition-all">산차별</button>` : ''}</div>`).join('');
-                if (typeof lucide !== 'undefined') lucide.createIcons(); saveDailyHistory();
+                const { sow: sowCount, replacement, boar, piglet, grower, gilt_batch } = state.stocks;
+                const total = sowCount + replacement + boar + piglet + grower + gilt_batch;
+                document.getElementById('pop-total').textContent = total.toLocaleString();
+                const counts = { sow: sowCount, boar, piglet, grower, rep: replacement, gilt_batch };
+                for (const [id, count] of Object.entries(counts)) {
+                    document.getElementById('pop-stock-' + id).textContent = (count || 0).toLocaleString();
+                }
+                saveDailyHistory();
             }
 
             function renderAlertSows() {
@@ -991,10 +1118,42 @@
                 document.getElementById('nursing-sow-count').innerText = state.sowCache.nursingCount;
             }
 
+            function showWeekPanel(selected) {
+                for (const tab of selected.parentElement.querySelectorAll('button')) {
+                    tab.setAttribute('aria-pressed', String(tab === selected));
+                    document.getElementById(tab.getAttribute('aria-controls')).hidden = tab !== selected;
+                }
+            }
+
+            function renderWeekList(id, map, modal, emptyMessage) {
+                const list = document.getElementById(id);
+                const weeks = Object.keys(map).sort();
+                if (!weeks.length) {
+                    const empty = document.createElement('p');
+                    empty.textContent = emptyMessage;
+                    list.replaceChildren(empty);
+                    return;
+                }
+                list.replaceChildren(...weeks.map(week => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.onclick = () => window.openModal(modal, week);
+                    const label = document.createElement('span');
+                    // 날짜가 확정된 주차만 기존 날짜 부제목 서식을 사용한다.
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(week)) label.innerHTML = utils.getWeekOfMonth(week);
+                    else label.textContent = utils.getWeekOfMonth(week);
+                    const count = document.createElement('strong');
+                    count.textContent = map[week].length;
+                    const unit = document.createElement('small');
+                    unit.textContent = '복';
+                    count.append(unit);
+                    button.append(label, count);
+                    return button;
+                }));
+            }
+
             function renderExpectedFarrowing() {
-                const map = state.sowCache.expectedFarrowingMap;
-                document.getElementById('expected-farrowing-list').innerHTML = Object.keys(map).sort().map(w => `<div onclick="window.openModal('expected_week', '${w}')" class="w-[110px] bg-white p-4 rounded-2xl border border-rose-100 shadow-sm cursor-pointer active:scale-95 flex flex-col justify-between relative overflow-hidden shrink-0 transition-transform"><div class="absolute top-0 left-0 w-1.5 h-full bg-rose-400"></div><p class="text-[13px] font-black text-slate-500 mb-2 pl-1 leading-tight">${utils.getWeekOfMonth(w)}</p><div class="flex items-end justify-between pl-1"><p class="text-3xl font-black text-rose-600">${map[w].length}<span class="text-sm font-bold text-rose-400 ml-1">복</span></p><i data-lucide="chevron-right" class="w-4 h-4 text-rose-200 mb-1"></i></div></div>`).join('') || `<div class="w-full p-4 bg-white rounded-2xl border-dashed border-2 border-slate-200 text-center text-xs text-slate-400 font-bold">예정된 분만 없음</div>`;
-                if (typeof lucide !== 'undefined') lucide.createIcons();
+                renderWeekList('expected-farrowing-list', state.sowCache.expectedFarrowingMap, 'expected_week', '예정된 분만 없음');
             }
 
             function nursingWeanedCount(record) {
@@ -1041,9 +1200,7 @@
             };
 
             function renderWeeklyNursing() {
-                const map = state.sowCache.weeklyNursingMap;
-                document.getElementById('weekly-nursing-list').innerHTML = Object.keys(map).sort().map(w => `<div onclick="window.openModal('nursing_week', '${w}')" class="w-[110px] bg-white p-4 rounded-2xl border border-${w === 'Unknown' ? 'slate' : 'emerald'}-100 shadow-sm cursor-pointer active:scale-95 flex flex-col justify-between relative overflow-hidden shrink-0 transition-transform"><div class="absolute top-0 left-0 w-1.5 h-full bg-${w === 'Unknown' ? 'slate' : 'emerald'}-400"></div><p class="text-[13px] font-black text-slate-500 mb-2 pl-1 leading-tight">${w === 'Unknown' ? '날짜 미상' : utils.getWeekOfMonth(w)}</p><div class="flex items-end justify-between pl-1"><p class="text-3xl font-black text-${w === 'Unknown' ? 'slate' : 'emerald'}-600">${map[w].length}<span class="text-sm font-bold text-${w === 'Unknown' ? 'slate' : 'emerald'}-400 ml-1">복</span></p><i data-lucide="chevron-right" class="w-4 h-4 text-${w === 'Unknown' ? 'slate' : 'emerald'}-200 mb-1"></i></div></div>`).join('') || `<div class="w-full p-4 bg-white rounded-2xl border-dashed border-2 border-slate-200 text-center text-xs text-slate-400 font-bold">도래 예정인 개체 없음</div>`;
-                if (typeof lucide !== 'undefined') lucide.createIcons();
+                renderWeekList('weekly-nursing-list', state.sowCache.weeklyNursingMap, 'nursing_week', '도래 예정인 개체 없음');
             }
 
             function renderManualWeaning() {
