@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>성암농장 사료 주문</title>
     
     <!-- Tailwind CSS -->
@@ -21,6 +21,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
     <script src="feed-weights.js?v=20261217"></script>
 
+    <link rel="stylesheet" href="farm-pop.css?v=20261219-1">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
         body { 
@@ -45,9 +46,80 @@
             -webkit-appearance: none; 
             margin: 0; 
         }
+
+    .feed-page { max-width:1136px }
+    .feed-page .farm-hero { gap:8px }
+    .order-date { font-size:14px; font-weight:600; color:#e1eaff }
+    .order-split { display:grid; grid-template-columns:minmax(0,2fr) minmax(305px,1fr); gap:14px; align-items:start }
+    .order-stack { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
+    .order-stack .pop-panel, .feed-page .order-list { padding:21px }
+    .order-layout > * + * { margin-top:14px }
+    .feed-page .order-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+    .order-fields>div { min-width:0 }
+    .feed-page .order-fields label { font-size:13px; color:#394a70 }
+    .feed-page .order-fields :is(select,input) { height:46px; background:#f5f7ff; border-color:#dfe5f6; color:#243664; padding-left:12px }
+    .feed-page .order-fields select { padding-right:30px }
+    .feed-page .order-fields input[type=date] { padding-inline:8px; font-size:13px }
+    .feed-page .order-fields :is(input,select):focus { --tw-ring-color:#8c93f3; background:white }
+    .bulk-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:18px }
+    .bulk-heading small { color:var(--soft); font-size:12px }
+    .feed-page form button[type=submit] { min-height:46px; border-radius:13px; font-size:15px }
+    .calculator-toggle { display:flex; gap:10px; width:100%; align-items:center; text-align:left }
+    .calculator-toggle>span:last-child { margin-left:auto; color:#4548b7; display:flex; align-items:center; font-weight:700; font-size:12px; gap:4px; white-space:nowrap }
+    .calculator-toggle small { display:block; color:var(--soft); font-size:12px; margin-top:4px }
+    .calculator-toggle[aria-expanded=true]>span:last-child svg { transform:rotate(180deg) }
+    .feed-page .excel-table { font-family:inherit; font-variant-numeric:tabular-nums }
+    .feed-page .excel-table :is(th,td) { border-color:#dfe5f3 }
+    .feed-page .excel-table th { background:#eef2ff; color:#39487b; font-weight:700 }
+    .feed-page .order-summary { padding-bottom:10px }
+    .order-summary .excel-table { border-collapse:separate; border-spacing:0; font-size:13px }
+    .order-summary .excel-table :is(td,th) { border-width:0; padding:9px 6px; color:#394a70 }
+    .order-summary .excel-table td { border-bottom:1px solid #edf0fa }
+    .order-summary .excel-table td:first-child { text-align:left; padding-left:10px }
+    .order-summary .excel-table td:last-child { font-weight:700; white-space:nowrap }
+    .order-summary .excel-table tr:last-child td { color:#343e95; background:#eaeaff; font-weight:800 }
+    .order-summary .excel-table :is(th,tr:last-child td):first-child { border-radius:10px 0 0 10px }
+    .order-summary .excel-table :is(th,tr:last-child td):last-child { border-radius:0 10px 10px 0 }
+    .order-summary .excel-table td span { color:#51648e }
+    .feed-page .extras { background:#f5f7ff; padding:15px; border-radius:16px }
+    .feed-page .extras h4 { font-size:14px; color:#374883 }
+    .feed-page .order-list h3 { font-size:14px }
+    .feed-page .order-list button { min-height:34px; border-radius:10px }
+    .feed-page .order-list table td button { min-height:0 }
+    .feed-page .fixed.inset-0 .bg-slate-800 { background:var(--brand) }
+    @media(min-width:901px) {
+        .order-stack { min-height:100%; grid-template-rows:1fr auto }
+        .order-stack>section:first-child { display:flex; flex-direction:column; justify-content:center }
+        .order-split { align-items:stretch }
+        .feed-page .order-summary { align-self:start }
+    }
+    @media(max-width:900px) {
+        .order-split { grid-template-columns:minmax(0,1fr) }
+    }
+    @media(max-width:600px) {
+        .order-split, .order-stack { gap:10px }
+        .order-layout > * + * { margin-top:10px }
+        .order-stack .pop-panel, .feed-page .order-list { padding:14px }
+        .feed-page .order-fields { gap:10px }
+        .feed-page .order-fields label { font-size:12px }
+        .feed-page .order-fields :is(input,select) { padding-left:9px; font-size:14px; height:44px }
+        .feed-page .order-fields input[type=date] { padding-inline:5px; font-size:13px }
+        .bulk-heading { margin-bottom:12px }
+        .bulk-heading small, .calculator-toggle small { font-size:11px }
+        .calculator-toggle { gap:7px }
+        .feed-page .extras { padding:10px }
+        .order-date { font-size:12px }
+        .feed-page .order-list h3 { font-size:12px }
+        .feed-page .order-list h3+button { font-size:11px; padding:6px }
+        .feed-page .order-list h3, .feed-page .order-list h3+button { gap:3px }
+    }
+    @media(max-width:365px) {
+        .bulk-heading small, .calculator-toggle>span:last-child span { display:none }
+        .feed-page .order-fields input[type=date] { font-size:12px; padding-inline:2px }
+    }
     </style>
 </head>
-<body class="bg-stone-100 text-slate-800 antialiased">
+<body class="farm-pop">
 
     <div id="root"></div>
 
@@ -925,7 +997,7 @@
             };
 
             return (
-                <div className="max-w-6xl mx-auto px-4 py-6 md:py-10">
+                <div className="farm-page feed-page">
                     
                     {alertMsg && <CustomAlert message={alertMsg} onClose={() => setAlertMsg(null)} />}
                     {confirmConfig && <CustomConfirm message={confirmConfig.message} onConfirm={confirmConfig.onConfirm} onCancel={confirmConfig.onCancel} />}
@@ -935,45 +1007,32 @@
                         <span className="text-sm font-medium">{toastConfig.message}</span>
                     </div>
 
-                    <header className="mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl shadow-sm border border-stone-200/60">
-                        <div className="flex items-center gap-3">
-                            <div className="p-3 bg-amber-100 rounded-xl text-amber-700">
-                                <Container className="w-8 h-8" />
-                            </div>
-                            <div>
-                                <h1 className="text-2xl font-bold tracking-tight text-slate-900">성암농장 사료 주문</h1>
-                                <p class="text-sm text-slate-500 mt-0.5">사료 벌크통 잔량 관리 및 당일 주문 시스템</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2 text-xs font-semibold bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-full border border-emerald-100">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                            사육현황 연동 중
-                        </div>
-                    </header>
+                    <header className="farm-bar">
+                                <h1><svg width="31" height="31" viewBox="0 0 36 36" fill="#4754ce" aria-hidden="true"><path d="M18 31C5 31 2 22 2 11c10 1 17 5 18 15L10 19l8 12Z"/><path d="M14 12C18 5 25 3 34 3c0 12-2 22-12 25l-1-7 7-11-9 8Z"/></svg>성암농장 사료 주문</h1>
+                                <a href="index.html"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>사육현황</a>
+                              </header>
+                    <section className="farm-hero">
+                        <h2>오늘 주문 <strong>{dailyOrders.length}</strong>건</h2>
+                        <p className="order-date">{todayDateString} · 합계 {dailySummaryStats.total.toFixed(3)}톤</p>
+                    </section>
 
                     {/* --- Rendering primary interface layout grid --- */}
-                    <div className="grid grid-cols-1 gap-8">
+                    <div className="order-layout">
                         
-                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                        <div className="order-split">
                             
                             {/* --- Left Column: Stacked Forms --- */}
-                            <div className="lg:col-span-8 space-y-6">
+                            <div className="order-stack">
                                 
                                 {/* 1. 벌크 사료 주문 정보 폼 */}
-                                <section className="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-stone-200/60">
-                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6 border-b border-slate-100 pb-4">
-                                        <div className="flex items-center gap-2">
-                                            <PenTool className="w-5 h-5 text-amber-600" />
-                                            <h2 className="text-lg font-bold text-slate-800">벌크 사료 주문 정보</h2>
-                                        </div>
-                                        <div className="text-xs sm:text-sm font-bold text-slate-500 flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200/50 self-start sm:self-auto">
-                                            <CalendarIcon className="w-4 h-4 text-amber-600" />
-                                            <span>{todayDateString}</span>
-                                        </div>
+                                <section className="pop-panel">
+                                    <div className="bulk-heading">
+                                        <h2 className="pop-title"><span className="pop-icon pop-orange" aria-hidden="true"><PenTool /></span>벌크 사료 주문 정보</h2>
+                                        <small>톤 단위 주문</small>
                                     </div>
 
                                     <form onSubmit={handleSubmitBulkOrder} className="space-y-4">
-                                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                                        <div className="order-fields">
                                             <div>
                                                 <label className="block text-xs font-bold text-slate-700 mb-1.5">사료 종류 <span className="text-rose-500">*</span></label>
                                                 <div className="relative">
@@ -1000,7 +1059,7 @@
                                                         <option value="9">벌크 9번통</option><option value="10">벌크 10번통</option><option value="11">벌크 11번통</option>
                                                         <option value="12">벌크 12번통</option><option value="13">벌크 13번통</option>
                                                     </select>
-                                                    <div className="absolute left-3.5 top-3.5 text-slate-400 pointer-events-none"><Container className="w-4.5 h-4.5" /></div>
+
                                                     <div className="absolute right-3.5 top-3.5 text-slate-500 pointer-events-none"><ChevronDown className="w-4.5 h-4.5" /></div>
                                                 </div>
                                             </div>
@@ -1030,7 +1089,7 @@
                                                     수정 취소
                                                 </button>
                                             )}
-                                            <button type="submit" className={`flex-[2] text-white font-bold py-3 px-6 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 ${editingOrderId ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-amber-600 hover:bg-amber-700'}`}>
+                                            <button type="submit" className={`pop-primary flex-[2] text-white font-bold py-3 px-6 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 ${editingOrderId ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-amber-600 hover:bg-amber-700'}`}>
                                                 <PlusCircle className="w-5 h-5" />
                                                 <span>{editingOrderId ? '벌크 정보 수정' : '벌크 주문서 저장'}</span>
                                             </button>
@@ -1039,27 +1098,14 @@
                                 </section>
 
                                 {/* 2. 📋 이유자돈 사료 프로그램 자동 계산기 */}
-                                <section className="bg-white rounded-2xl p-6 shadow-sm border border-stone-200/60">
-                                    <button 
-                                        type="button"
-                                        onClick={() => setShowCalculator(!showCalculator)}
-                                        className="w-full flex items-center justify-between text-left"
-                                    >
-                                        <div className="flex items-center gap-2.5">
-                                            <Calculator className="w-6 h-6 text-amber-500" />
-                                            <div>
-                                                <div className="flex items-center gap-2">
-                                                    <h2 className="text-base font-black text-slate-800">이유자돈 사료 프로그램 주문 계산기</h2>
-                                                    <span className="text-[10px] bg-emerald-50 text-emerald-600 border border-emerald-200 px-2 py-0.5 rounded font-black flex items-center gap-1">
-                                                        🐷 사육현황 DB 실시간 연동 중
-                                                    </span>
-                                                </div>
-                                                <p className="text-xs text-slate-500 mt-0.5">사육현황에서 기록한 이유 성적 및 돈사 칸 입식두수가 날짜별로 연동되어 계산됩니다.</p>
-                                            </div>
-                                        </div>
-                                        <div className="p-1.5 bg-slate-50 border border-slate-200/50 rounded-lg text-slate-500 transition-all">
-                                            <ChevronDown className={`w-5 h-5 transform transition-transform duration-200 ${showCalculator ? 'rotate-180' : ''}`} />
-                                        </div>
+                                <section className="pop-panel">
+                                    <button type="button" className="calculator-toggle" aria-expanded={showCalculator} onClick={() => setShowCalculator(!showCalculator)}>
+                                        <span className="pop-icon pop-violet" aria-hidden="true"><Calculator /></span>
+                                        <span>
+                                            <span className="pop-title">이유자돈 사료 주문 계산기</span>
+                                            <small>사육현황의 이유 성적과 돈방별 입식 두수 연동</small>
+                                        </span>
+                                        <span><span>{showCalculator ? "접기" : "펼치기"}</span><ChevronDown className="w-4 h-4" /></span>
                                     </button>
 
                                     {showCalculator && (
@@ -1069,12 +1115,12 @@
                                             {}
                                             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/60 flex flex-col md:flex-row gap-4 justify-between items-start md:items-center">
                                                 <div>
-                                                    <h4 className="text-xs font-black text-slate-700">📌 주문 가이드</h4>
+                                                    <h4 className="text-sm font-bold text-slate-700">주문 가이드</h4>
                                                     <p className="text-[11px] text-slate-500 mt-0.5">
-                                                        수식 반영 조건: <strong className="text-amber-600">1호 주문수량+10포</strong> | <strong className="text-emerald-600">2호-0.8배수</strong> | <strong className="text-purple-600">3호-1, 1.3배수 적용</strong>
+                                                        <strong className="text-amber-600">1호 주문수량+10포</strong> | <strong className="text-emerald-600">2호-0.8배수</strong> | <strong className="text-purple-600">3호-1, 1.3배수 적용</strong>
                                                     </p>
                                                     <div className="border-t border-dashed border-slate-200 pt-2 mt-2 text-[11px] leading-relaxed text-slate-500 font-medium">
-                                                        📅 <strong className="text-slate-800">배송 타임라인:</strong> 성암농장은 매주 <span className="text-blue-600 font-black">목요일 이유</span> 스케줄 고정입니다. <span className="text-indigo-600 font-black">화요일 사료 주문</span> 시 수요일에 정확히 배송받도록 연동 설계되었습니다.
+                                                        화요일 주문 · 수요일 입고 · 목요일 이유
                                                     </div>
                                                 </div>
                                                 
@@ -1253,9 +1299,9 @@
 
                                             {/* 첨가제 및 추가 지대 사료 주문 */}
                                             {}
-                                            <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200/60 space-y-3 shadow-inner">
+                                            <div className="extras space-y-3">
                                                 <h4 className="text-xs font-black text-slate-700 flex items-center gap-1.5">
-                                                    <span>➕</span> 첨가제 추가 주문 (선택 기입)
+                                                    <span className="pop-icon pop-teal" aria-hidden="true"><PlusCircle /></span>첨가제 추가 주문 (선택 기입)
                                                 </h4>
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                                     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-1.5">
@@ -1309,10 +1355,10 @@
 
                                             {/* 돈사별 지대 배치 계획 메모 영역 */}
                                             {}
-                                            <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200/60 space-y-4 shadow-inner">
+                                            <div className="extras space-y-4">
                                                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                                     <h4 className="text-xs font-black text-slate-700 flex items-center gap-1.5">
-                                                        <span>🏡</span> 돈사별 지대 배치 메모 계획표 (자돈 A, B, C)
+                                                        <span className="pop-icon pop-blue" aria-hidden="true"><Table /></span>돈사별 지대 배치 메모 계획표 (자돈 A, B, C)
                                                     </h4>
                                                     <div className="flex flex-wrap gap-2 text-[10px] font-bold">
                                                         <span className={`px-2 py-0.5 rounded border ${allocTotals.f1 === (parseInt(netF1) || 0) ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-amber-50 text-amber-600 border-amber-200'}`}>
@@ -1384,15 +1430,15 @@
                                             {/* 연동 및 최종 등록 실행 버튼 */}
                                             <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3 pt-2">
                                                 <div className="text-[11px] text-slate-500 font-bold leading-relaxed bg-slate-50 px-3.5 py-3 rounded-xl border border-slate-200/50 flex-1">
-                                                    💡 사육현황 앱의 데이터가 변경될 때마다 여기에 실시간으로 반영됩니다. 지정한 입고일 정보와 최종 규격 톤수로 변환하여 당일 주문서에 넣으려면 우측 버튼을 누르세요.
+                                                    입고일과 주문량을 확인한 뒤 당일 주문서에 추가하세요.
                                                 </div>
                                                 <div className="flex justify-end">
                                                     <button 
                                                         type="button" 
                                                         onClick={handleAddCalculatorToOrders}
-                                                        className="w-full sm:w-auto bg-amber-500 hover:bg-amber-600 text-slate-950 font-black py-3.5 px-8 rounded-xl shadow-md active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-sm"
+                                                        className="w-full sm:w-auto pop-primary hover:bg-amber-600 text-slate-950 font-black py-3.5 px-8 rounded-xl shadow-md active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-sm"
                                                     >
-                                                        <span>📥 계산 결과를 주문서에 최종 등록</span>
+                                                        <span>계산 결과를 주문서에 최종 등록</span>
                                                     </button>
                                                 </div>
                                             </div>
@@ -1405,12 +1451,9 @@
 
                             {/* 당일 누적 합산 요약 (우측) */}
                             {}
-                            <section className="lg:col-span-4 bg-white rounded-2xl p-6 shadow-sm border border-stone-200/60 flex flex-col justify-between h-full">
+                            <section className="pop-panel order-summary">
                                 <div>
-                                    <div className="flex items-center gap-2 border-b border-slate-100 pb-3 mb-4">
-                                        <Calculator className="text-slate-600 w-5 h-5" />
-                                        <h2 className="text-base font-bold text-slate-800">당일 누적 합산 요약</h2>
-                                    </div>
+                                    <h2 className="pop-title mb-4"><span className="pop-icon pop-teal" aria-hidden="true"><Calculator /></span>당일 누적 합산 요약</h2>
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-xs font-mono excel-table border-collapse text-slate-700">
                                             <thead>
@@ -1490,13 +1533,8 @@
 
                         {/* 당일 주문 리스트 (지대 사료 & 벌크통 사료 표 분리형) */}
                         {}
-                        <section className="w-full bg-white rounded-2xl p-6 shadow-sm border border-stone-200/60 space-y-4">
-                            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                                <div className="flex items-center gap-2">
-                                    <Table className="text-slate-600 w-5 h-5" />
-                                    <h2 className="text-lg font-bold text-slate-800">당일 주문 리스트 (<span id="orderCount">{dailyOrders.length}</span>건)</h2>
-                                </div>
-                            </div>
+                        <section className="pop-panel order-list space-y-4">
+                            <h2 className="pop-title"><span className="pop-icon pop-blue" aria-hidden="true"><Table /></span>당일 주문 리스트 <span className="text-sm text-indigo-600"><span id="orderCount">{dailyOrders.length}</span>건</span></h2>
 
                             <div className="space-y-6 pt-2">
                                 {/* 지대 사료 당일 테이블 */}
@@ -1631,10 +1669,10 @@
                                         setCalendarMonth(today.getMonth());
                                         setShowCalendarModal(true);
                                     }} 
-                                    className="w-full sm:max-w-md mx-auto bg-slate-800 hover:bg-slate-950 text-white font-bold py-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-3 animate-pulse"
+                                    className="pop-primary w-full sm:max-w-md mx-auto font-bold py-4 rounded-xl flex items-center justify-center gap-3"
                                 >
-                                    <CalendarRange className="w-5 h-5 text-amber-400" />
-                                    <span>📅 달력으로 전체 일정 보기</span>
+                                    <CalendarRange className="w-5 h-5" />
+                                    <span>달력으로 전체 일정 보기</span>
                                 </button>
                                 
                                 {unsentPastOrders.length > 0 && (
@@ -1642,7 +1680,7 @@
                                         className="w-full sm:max-w-md mx-auto bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold py-4 rounded-xl border border-rose-200 shadow-sm transition-all flex items-center justify-center gap-3"
                                     >
                                         <Archive className="w-5 h-5" />
-                                        <span>🗃️ 미전송 보관함 ({unsentPastOrders.length}건)</span>
+                                        <span>미전송 보관함 ({unsentPastOrders.length}건)</span>
                                     </button>
                                 )}
                             </section>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 105" aria-hidden="true">
+  <defs>
+    <linearGradient id="sun-sf" x2="0" y2="1"><stop stop-color="#fff5c2"/><stop offset="1" stop-color="#ffb49a"/></linearGradient>
+    <linearGradient id="hill-sf"><stop stop-color="#7877dc" stop-opacity="0"/><stop offset="1" stop-color="#b6aaff"/></linearGradient>
+    <linearGradient id="field-sf"><stop stop-color="#6969c6" stop-opacity="0"/><stop offset="1" stop-color="#253679"/></linearGradient>
+  </defs>
+  <circle cx="188" cy="44" r="26" fill="#e2c5ff" opacity=".18"/><circle cx="188" cy="44" r="19" fill="url(#sun-sf)"/>
+  <path d="M6 77Q50 42 105 56T181 59Q226 36 245 44V105H0Z" fill="url(#hill-sf)"/>
+  <path d="M20 91Q91 52 153 70T248 53V105H0Z" fill="#666bd3"/>
+  <path d="M0 103Q63 81 121 80T243 69V105H0Z" fill="url(#field-sf)"/>
+  <g stroke="#f6f0ff" stroke-width="1.6" fill="none" stroke-linecap="round"><path d="M70 37q5-3 9 2 4-6 10-5m9-12q3-2 6 1 2-4 7-3"/></g>
+  <path d="M167 75V46q10-15 20 0v29" fill="#c2cafa"/><path d="M167 46q10-16 20 0Z" fill="#374396"/><path d="M170 48v22" stroke="white" stroke-width="3" opacity=".6"/>
+  <path d="M91 85V61l22-18 23 18v24Z" fill="#ffab97"/><path d="M136 61h43v24h-43Z" fill="#da797d"/><path d="M111 42h45l27 21h-47Z" fill="#343c8a"/>
+  <path d="m87 64 26-22 25 21" fill="none" stroke="#fff7e3" stroke-width="3.4" stroke-linejoin="round"/>
+  <path d="M103 85V67h20v18Z" fill="#3d4486" stroke="#ffebd9" stroke-width="2"/><path d="m103 67 20 18m0-18-20 18" stroke="#ffebd9" stroke-width="1.6"/>
+  <path d="M110 55h7v7h-7Zm33 13h8v7h-8Zm18 0h8v7h-8Z" fill="#ffe7ac"/>
+  <path d="M68 84V62m145 16V53" stroke="#2c437b" stroke-width="3"/>
+  <g fill="#77cfbd"><ellipse cx="68" cy="62" rx="8" ry="14"/><ellipse cx="211" cy="57" rx="9" ry="17"/></g>
+  <g fill="#326481"><ellipse cx="57" cy="73" rx="8" ry="11"/><ellipse cx="224" cy="66" rx="8" ry="13"/></g>
+  <path d="M0 104Q70 77 148 88T244 79V106H0Z" fill="url(#field-sf)"/>
+  <path d="M0 101Q73 74 176 93T251 86M30 106Q100 83 200 105M92 107Q166 77 248 77M139 107Q191 84 244 86" fill="none" stroke="#c2d6ff" stroke-width="1.4" opacity=".55"/>
+</svg>

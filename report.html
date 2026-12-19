@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>성암농장 성적 분석</title>
   
   <script src="https://cdn.tailwindcss.com"></script>
@@ -20,7 +20,7 @@
 
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
-    body { font-family: 'Noto Sans KR', sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { -webkit-tap-highlight-color: transparent; }
     @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
@@ -29,9 +29,181 @@
     input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     .excel-table th, .excel-table td { border: 1px solid #cbd5e1; }
     .excel-table th { background-color: #f1f5f9; }
+    body {
+      --ink:#192947; --soft:#566680; --purple:#4548b7; --line:#e5eaf6; --icon:36px;
+      --brand:linear-gradient(112deg,#233a79,#4444ad 66%,#7369da);
+      font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+      background:radial-gradient(ellipse 85% 420px at 5% 160px,#deecff,transparent),
+                 radial-gradient(ellipse 85% 460px at 95% 360px,#e6e5ff,transparent),#f5f7ff;
+      color:var(--ink); letter-spacing:-.035em; word-break:keep-all; font-variant-numeric:tabular-nums;
+    }
+    .report :is(a,button,input,select) { touch-action:manipulation; letter-spacing:inherit; min-width:0 }
+    .report :is(a,button,input,select):focus-visible { outline:3px solid #656ded; outline-offset:2px }
+    .report-bar, .report-main { max-width:1020px; margin:auto; padding:0 18px }
+    .report-bar, .report-bar h1, .report-bar nav, .report-bar a, .report-hero div, .report-hero button,
+    .metric-top, .week-heading, .week-heading h2, .week-heading button, .report-heading, .report-heading button,
+    .fold, .report .export, .year-weaned, .week-card>span { display:flex; align-items:center; gap:8px }
+    .report-bar { justify-content:space-between; min-height:70px; padding-block:10px }
+    .report-bar h1 { font-size:20px; font-weight:800; letter-spacing:-.055em }
+    .report-bar a, .report-hero button, .week-heading button, .report .export {
+      font-size:13px; font-weight:700; background:white; color:#425176; border-radius:12px; padding:8px 12px;
+      box-shadow:0 2px 5px #162c5d08; min-height:38px; white-space:nowrap; gap:5px;
+    }
+    .report-bar a:first-child { color:#057660 }
+    .report-main, .report-stack { display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
+    .report-hero {
+      position:relative; isolation:isolate; overflow:hidden; border-radius:21px; padding:19px 24px; min-height:130px;
+      background:var(--brand); color:white; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; gap:12px;
+    }
+    .report-hero .pop-scene { position:absolute; bottom:0; right:0; width:min(56%,313px); z-index:-1 }
+    .report-hero h2 { font-size:19px; font-weight:700; letter-spacing:-.045em }
+    .report-hero strong { font-size:36px; font-weight:800; line-height:1.1; margin:0 4px }
+    .report-hero button { color:#343e9d }
+    .report-hero button:last-child { background:#ffffff1c; color:white; border:1px solid #ffffff55 }
+    .pop-icon {
+        display: grid; place-items: center; width: var(--icon); height: var(--icon);
+        border-radius: 30%; background: linear-gradient(148deg, var(--wash), var(--hue) 80%);
+        box-shadow: 0 4px 9px color-mix(in srgb, var(--hue) 24%, transparent), inset 0 1px 2px #ffffffa8, inset 0 -2px 1px #09173418;
+        color: #fff; overflow: hidden; position: relative; flex: none;
+    }
+    .pop-icon::before { content: ""; position: absolute; width: 135%; height: 90%; left: -20%; top: -43%; border-radius: 50%; background: #ffffff1a; transform: rotate(-12deg); }
+    .pop-icon svg { width: 61%; height: 61%; position: relative; filter: drop-shadow(0 1px 1px #23284525); stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+    .icon-sow { --wash:#ff96bb; --hue:#e84175 }
+    .icon-truck { --wash:#55dace; --hue:#039d91 }
+    .icon-psy, .icon-week { --wash:#72bcff; --hue:#3072ee }
+    .icon-msy, .icon-birth { --wash:#b290ff; --hue:#7549da }
+    .icon-feed { --wash:#ffce4c; --hue:#ec7e17 }
+    .icon-filter { --wash:#869fff; --hue:#5152cb }
+    .icon-sales { --wash:#54deb3; --hue:#0ba172 }
+    .icon-loss { --wash:#ff9b84; --hue:#e44366 }
+
+    .metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px }
+    .metric, .report-box { background:white; border-radius:18px; box-shadow:0 3px 10px #162c5d09 }
+    .metric { padding:16px; text-align:left; display:flex; flex-direction:column; align-items:stretch }
+    .metric-top { justify-content:space-between; color:#93a0bd; margin-bottom:10px }
+    .metric-label { font-size:14px; font-weight:700; color:#394a70 }
+    .metric strong { font-size:30px; font-weight:800; letter-spacing:-.04em; line-height:1.35 }
+    .metric small { font-size:15px; margin-left:3px }
+    .metric-note, .report-heading small { font-size:12px; color:var(--soft); font-weight:500 }
+    .report-box { padding:14px 18px }
+    .report-heading { gap:6px }
+    .report-heading>button:first-child { flex:1; gap:11px; text-align:left; font-size:16px; font-weight:800 }
+    .report-heading small { display:block; margin-top:1px }
+    .fold { margin-left:auto; color:var(--purple); font-size:12px; font-weight:700; gap:2px; white-space:nowrap }
+    .fold svg, .step svg { width:17px; height:17px }
+    .report-heading:has([aria-expanded=true]) { padding-bottom:14px; margin-bottom:14px; border-bottom:1px solid var(--line) }
+    .report-heading [aria-expanded=true] .fold svg { transform:rotate(-90deg) }
+    #sow-productivity-content :is(select,input:not([type=checkbox])) { border-color:#d8def3; background:#f7f9ff; color:var(--ink) }
+
+    .weeks { padding-block:17px }
+    .week-heading h2 { margin-right:auto; font-size:17px; font-weight:800 }
+    .week-heading .add-week { color:white; background:var(--purple) }
+    .report .export { color:#067258; background:#ddf9ef }
+    .week-strip { display:flex; align-items:center; gap:9px; margin:14px 0; container-type:inline-size }
+    .week-scroll { display:flex; flex:1; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:thin; scrollbar-color:#cdd5f2 transparent; padding:2px 1px 6px }
+    .step { color:var(--purple); padding:10px 4px; background:#f0f3ff; border-radius:12px }
+    .week-strip:has(.empty-week) .step { display:none }
+    .empty-week { flex:1; text-align:center; color:var(--soft); padding:18px; font-size:14px }
+    .week-card {
+      flex:0 0 calc((100% - 50px) / 6); text-align:left; border:1px solid var(--line); background:#f8faff;
+      padding:11px; border-radius:14px; scroll-snap-align:start; font-size:13px; color:var(--soft);
+    }
+    .week-card>strong { display:block; margin-bottom:6px; font-size:14px; color:#334582 }
+    .week-card>span, .year-weaned { justify-content:space-between }
+    .week-card>span { margin-top:3px }
+    .week-card b { font-weight:800; color:var(--ink); font-size:15px }
+    .week-card small { font-size:12px; margin-left:2px; font-weight:600 }
+    .week-card .per-sow { margin-top:7px; padding-top:6px; border-top:1px solid #dfe5f5; font-weight:700; color:#394f9f }
+    .per-sow b { font-size:18px; color:#3f50c2 }
+    .week-card:first-child { background:#edf3ff; border-color:#b6cbff }
+    @container (max-width:870px) { .week-card { flex-basis:calc((100% - 40px) / 5) } }
+    @container (max-width:740px) { .week-card { flex-basis:calc((100% - 30px) / 4) } }
+    @container (max-width:610px) { .week-card { flex-basis:calc((100% - 20px) / 3) } }
+    .year-weaned { font-size:14px; font-weight:700; background:#eaeaff; color:#373d99; padding:10px 14px; border-radius:13px }
+    .year-weaned strong { font-size:21px; font-weight:800 }
+    .year-weaned small { font-size:13px; margin-left:3px }
+
+    .report-main .months { scrollbar-width:thin; scrollbar-color:#cdd5f2 transparent; gap:10px }
+    .report-main .months button { min-width:158px; max-width:none; background:#f8faff; border-color:var(--line); border-radius:14px }
+    .report-main .months.sales button { min-width:188px }
+    .report-main .months button span { font-size:12px }
+    .report-main .months button>span, .report-main .months button>div:first-child>span { font-size:14px; color:#344987 }
+    .report-main .months button span span { font-size:11px }
+    .report .excel-table :is(td,th) { border-color:#dfe5f3 }
+    .report .excel-table thead tr:first-child th { background:#edf1ff; color:#374883 }
+    .report .fixed.inset-0:not(header) { overscroll-behavior:contain }
+    .report .fixed.inset-0.backdrop-blur-sm { background:#17264b88 }
+    .report .fixed.inset-0.backdrop-blur-sm>div { border-radius:22px; max-height:90dvh; overflow-y:auto }
+    .report .fixed.inset-0 .bg-slate-800.text-white, .report .fixed.inset-0 button[type=submit], .report .new-sow { background:var(--brand) }
+    .report .fixed.inset-0 h3.text-slate-800 { color:#293a77 }
+    .report .fixed.inset-0 input { min-width:0; max-width:100% }
+    .report .new-sow { box-shadow:0 6px 16px #313da43d; right:max(18px,calc(50% - 570px)); bottom:20px }
+    @media(hover:hover) {
+      .report button.metric:hover, .report .week-card:hover, .report .months button:hover { box-shadow:inset 0 0 0 1.5px #8396fb }
+      .report-heading button:hover, .report-bar a:hover { color:#5154d2 }
+      .week-heading button:hover, .report-hero button:hover, .step:hover { filter:brightness(.94) }
+    }
+    @media(max-width:840px) {
+      .metrics { grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px }
+      .metric { grid-column:span 2; padding:14px }
+      .metric:nth-child(-n+2) { grid-column:span 3 }
+    }
+    @media(max-width:600px) {
+      .report { --icon:31px }
+      .report-main, .report-stack { gap:10px }
+      .report-bar, .report-main { padding-inline:12px }
+      .report-bar { min-height:60px; gap:5px }
+      .report-bar h1 { font-size:17px; gap:5px }
+      .report-bar h1 svg { width:25px }
+      .report-bar nav { gap:5px }
+      .report-bar a, .report-hero button, .week-heading button, .report .export { font-size:12px; padding:7px 9px; min-height:36px; gap:3px }
+      .report-hero { min-height:112px; padding:16px; gap:10px }
+      .report-hero strong { font-size:31px }
+      .report-hero h2 { font-size:16px }
+      .report-hero .pop-scene { width:48% }
+      .metrics { gap:8px }
+      .metric { padding:11px; border-radius:15px }
+      .metric-top { margin-bottom:6px }
+      .metric-label { font-size:13px }
+      .metric strong { font-size:25px }
+      .metric small { font-size:13px }
+      .metric-note { font-size:11px }
+      .report-box { padding:12px }
+      .week-heading { gap:5px }
+      .week-heading h2, .report-heading>button:first-child { font-size:15px; gap:7px }
+      .report-heading small { font-size:11px }
+      .week-strip { margin:10px 0 }
+      .step { display:none }
+      .week-scroll { gap:8px }
+      .week-card { flex-basis:calc((100% - 16px) / 3); padding:9px 8px; font-size:12px }
+      .week-card>span { gap:3px }
+      .week-card b { font-size:14px }
+      .week-card .per-sow b { font-size:17px }
+      .year-weaned { font-size:13px; padding:9px 11px }
+      .report .new-sow { width:46px; height:46px; bottom:12px; right:12px }
+    }
+    @media(max-width:390px) {
+      .report-bar a svg, .week-heading button svg { display:none }
+      .metric { padding:10px 8px }
+      .metric-note { font-size:10.5px }
+      .metric-label { font-size:12px }
+      .report-bar h1 { font-size:16px }
+      .report-hero button { padding-inline:7px }
+    }
+    @container (max-width:316px) { .week-card { flex-basis:calc((100% - 8px) / 2) } }
+    @media(max-width:350px) {
+      .report-hero button svg { display:none }
+      .report-bar h1 svg { width:20px }
+      .report-bar a { padding-inline:6px }
+      .report-bar h1 { font-size:15px }
+      .metric strong { font-size:22px }
+      .fold { font-size:0 }
+      .metric-note { font-size:10px }
+      .week-heading h2 { font-size:14px }
+    }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900">
+<body>
   <div id="root"></div>
 
   <script type="text/babel" data-presets="react">
@@ -242,6 +414,63 @@
       );
     };
 
+    const reportIcons = {
+      sow: <><path d="M5 7 4 3q4 0 6 2h4q2-2 6-2l-1 5q2 2 2 5a9 8 0 0 1-18 0q0-3 2-6Z"/><path d="M8 11h.01M16 11h.01"/><rect x="8" y="14" width="8" height="4" rx="2"/></>,
+      truck: <><path d="M3 17V5h12v12H9m6-8h4l3 5v3h-1M3 17h1"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="18" cy="17.5" r="2.5"/></>,
+      psy: <path d="M12 21 4 13C-2 6 7 0 12 6c5-6 14 0 8 7ZM7 11h3l2-3 2 6 2-3h2"/>,
+      msy: <path d="m3 16 6-6 4 4 8-9m-6 0h6v6M4 20h16"/>,
+      feed: <path d="M4 20 19 5M6 18q-3-2-2-7 5 1 5 4m0 0q3 0 5 5-5 1-8-2m5-6Q7 9 9 5q4 1 5 5m-1 1q4-1 6 4-5 2-7-2m3-4q0-6 6-6 0 6-6 6Z"/>,
+      filter: <path d="M3 5h18l-7 8v6l-4 2v-8Z"/>,
+      week: <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M9 15l2 2 4-4"/></>,
+      sales: <><path d="M5 3h14v18l-3-2-4 2-4-2-3 2ZM9 8h6m-6 4h6m-6 4h3"/></>,
+      loss: <path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Zm0 6v4m0 4h.01"/>,
+      birth: <><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a7 6 0 0 1 13-2M19 10v8m-4-4h8"/></>
+    };
+
+    const PopIcon = ({ name }) => (
+      <span className={'pop-icon icon-' + name} aria-hidden="true">
+        <svg viewBox="0 0 24 24">{reportIcons[name]}</svg>
+      </span>
+    );
+
+    const Metric = ({ icon, label, value, unit, note, onClick }) => {
+      const Tile = onClick ? 'button' : 'div';
+      return (
+        <Tile className="metric" onClick={onClick}>
+          <span className="metric-top">
+            <PopIcon name={icon} />
+            {onClick && <ChevronRight c="w-4 h-4" />}
+          </span>
+          <span className="metric-label">{label}</span>
+          <strong>{value}{unit && <small>{unit}</small>}</strong>
+          <span className="metric-note">{note}</span>
+        </Tile>
+      );
+    };
+
+    const ReportHeading = ({ icon, title, hint, expanded, onToggle, children, controls }) => (
+      <div className="report-heading">
+        <button type="button" aria-expanded={expanded} aria-controls={controls} onClick={onToggle}>
+          <PopIcon name={icon} />
+          <span>{title}{hint && <small>{hint}</small>}</span>
+          <span className="fold">{expanded ? '접기' : '펼치기'}<ChevronRight c={expanded ? '-rotate-90' : 'rotate-90'} /></span>
+        </button>
+        {children}
+      </div>
+    );
+
+    const WeekStrip = ({ children }) => {
+      const strip = useRef(null);
+      const move = direction => strip.current.scrollBy({left: direction * strip.current.clientWidth * .9, behavior: 'smooth'});
+      return (
+        <div className="week-strip">
+          <button type="button" className="step" aria-label="최근 이유 기록 방향으로 이동" onClick={() => move(-1)}><ChevronRight c="rotate-180" /></button>
+          <div className="week-scroll" ref={strip}>{children}</div>
+          <button type="button" className="step" aria-label="이전 이유 기록 방향으로 이동" onClick={() => move(1)}><ChevronRight /></button>
+        </div>
+      );
+    };
+
     const SowProductivityPanel = ({ sows, error }) => {
       const [threshold, setThreshold] = useState('');
       const [includeZero, setIncludeZero] = useState(false);
@@ -260,11 +489,9 @@
         const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '산자수 확인 대상');
         XLSX.writeFile(wb, `성암농장_산자수확인_${today}.xlsx`);
       };
-      return <section className="bg-white border border-amber-200 rounded-2xl p-4 mb-5 shadow-sm">
-        <div className="flex flex-wrap justify-between items-center gap-2">
-          <h2 className="text-sm font-black text-amber-900"><button type="button" aria-expanded={expanded} aria-controls="sow-productivity-content" onClick={()=>setExpanded(!expanded)} className="py-1">산자수 적은 모돈 관리 <span aria-hidden="true">{expanded ? '▾' : '▸'}</span></button></h2>
-          <span className="text-[10px] text-slate-500">사육현황 모돈 정보 연동</span>
-        </div>
+      return <section className="report-box">
+        <ReportHeading icon="filter" controls="sow-productivity-content" title="산자수 적은 모돈 관리" hint="사육현황 모돈 정보 연동"
+          expanded={expanded} onToggle={() => setExpanded(!expanded)} />
         {expanded && <div id="sow-productivity-content" className="mt-3 space-y-3">
           <p className="text-xs text-slate-500">현재 등록 모돈 중 1산 이상 또는 임신한 0산을 조회합니다. 산자수는 분만 기록의 ‘산자’ 값만 사용하며 포유·이유두수로 대체하지 않습니다.</p>
           <div className="flex flex-wrap items-end gap-3">
@@ -841,84 +1068,84 @@
       if (loading) return <div className="flex items-center justify-center h-screen bg-slate-50"><p className="text-lg font-bold text-slate-500 animate-pulse">데이터베이스 연결 중...</p></div>;
 
       return (
-        <div className="min-h-screen bg-slate-50 pb-24 font-sans">
+        <div className="report min-h-screen pb-24">
           {alertMsg && <CustomAlert message={alertMsg} onClose={() => setAlertMsg(null)} />}
           {confirmConfig && <CustomConfirm message={confirmConfig.message} onConfirm={confirmConfig.onConfirm} onCancel={confirmConfig.onCancel} />}
           {toastMsg && <div className="fixed bottom-6 left-6 z-[100] bg-slate-900 text-white px-5 py-3.5 rounded-xl shadow-xl flex items-center gap-2.5 animate-[slideUp_0.2s_ease-out]"><span>✔️</span><span className="text-xs font-bold">{toastMsg}</span></div>}
 
-          <header className="bg-white border-b border-slate-200 sticky top-0 z-10 p-4 shadow-sm">
-            <div className="max-w-3xl mx-auto flex justify-between items-center">
-              <h1 className="text-xl font-black text-slate-800 tracking-tight flex items-center">
-                <Baby c="w-6 h-6 mr-2 text-rose-500" /> 성적 분석 <span className="ml-2 text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded-md font-bold">LIVE</span>
-              </h1>
-              <div className="flex items-center gap-2">
-                <a href="onepass.html" className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1.5 rounded-lg shadow-sm text-[11px] font-bold flex items-center gap-1 active:scale-95 transition hover:bg-emerald-100"><TableIcon c="w-3.5 h-3.5" /> 원패스</a>
-                <a href="index.html" className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1.5 rounded-lg shadow-sm text-[11px] font-bold flex items-center gap-1 active:scale-95 transition hover:bg-indigo-100"><Activity c="w-3.5 h-3.5" /> 사육현황</a>
-                <button onClick={openAllList} className="bg-slate-800 text-white px-2.5 py-1.5 rounded-lg shadow-sm text-[11px] font-bold flex items-center gap-1 active:scale-95 transition hover:bg-slate-700"><Search c="w-3.5 h-3.5" /> 검색/목록</button>
-              </div>
-            </div>
+          <header className="report-bar">
+            <h1><svg width="31" height="31" viewBox="0 0 36 36" fill="#4754ce" aria-hidden="true"><path d="M18 31C5 31 2 22 2 11c10 1 17 5 18 15L10 19l8 12Z"/><path d="M14 12C18 5 25 3 34 3c0 12-2 22-12 25l-1-7 7-11-9 8Z"/></svg>성암농장 성적 분석</h1>
+            <nav>
+              <a href="onepass.html"><TableIcon c="w-4 h-4" />원패스</a>
+              <a href="index.html"><ArrowLeft c="w-4 h-4" />사육현황</a>
+            </nav>
           </header>
 
-          <main className="max-w-3xl mx-auto p-4">
+          <main className="report-main">
+            <section className="report-hero">
+              <svg className="pop-scene" viewBox="0 0 240 105" aria-hidden="true">
+                <defs>
+                  <linearGradient id="sun-sf" x2="0" y2="1"><stop stopColor="#fff5c2"/><stop offset="1" stopColor="#ffb49a"/></linearGradient>
+                  <linearGradient id="hill-sf"><stop stopColor="#7877dc" stopOpacity="0"/><stop offset="1" stopColor="#b6aaff"/></linearGradient>
+                  <linearGradient id="field-sf"><stop stopColor="#6969c6" stopOpacity="0"/><stop offset="1" stopColor="#253679"/></linearGradient>
+                </defs>
+                <circle cx="188" cy="44" r="26" fill="#e2c5ff" opacity=".18"/><circle cx="188" cy="44" r="19" fill="url(#sun-sf)"/>
+                <path d="M6 77Q50 42 105 56T181 59Q226 36 245 44V105H0Z" fill="url(#hill-sf)"/>
+                <path d="M20 91Q91 52 153 70T248 53V105H0Z" fill="#666bd3"/>
+                <path d="M0 103Q63 81 121 80T243 69V105H0Z" fill="url(#field-sf)"/>
+                <g stroke="#f6f0ff" strokeWidth="1.6" fill="none" strokeLinecap="round"><path d="M70 37q5-3 9 2 4-6 10-5m9-12q3-2 6 1 2-4 7-3"/></g>
+                <path d="M167 75V46q10-15 20 0v29" fill="#c2cafa"/><path d="M167 46q10-16 20 0Z" fill="#374396"/><path d="M170 48v22" stroke="white" strokeWidth="3" opacity=".6"/>
+                <path d="M91 85V61l22-18 23 18v24Z" fill="#ffab97"/><path d="M136 61h43v24h-43Z" fill="#da797d"/><path d="M111 42h45l27 21h-47Z" fill="#343c8a"/>
+                <path d="m87 64 26-22 25 21" fill="none" stroke="#fff7e3" strokeWidth="3.4" strokeLinejoin="round"/>
+                <path d="M103 85V67h20v18Z" fill="#3d4486" stroke="#ffebd9" strokeWidth="2"/><path d="m103 67 20 18m0-18-20 18" stroke="#ffebd9" strokeWidth="1.6"/>
+                <path d="M110 55h7v7h-7Zm33 13h8v7h-8Zm18 0h8v7h-8Z" fill="#ffe7ac"/>
+                <path d="M68 84V62m145 16V53" stroke="#2c437b" strokeWidth="3"/>
+                <g fill="#77cfbd"><ellipse cx="68" cy="62" rx="8" ry="14"/><ellipse cx="211" cy="57" rx="9" ry="17"/></g>
+                <g fill="#326481"><ellipse cx="57" cy="73" rx="8" ry="11"/><ellipse cx="224" cy="66" rx="8" ry="13"/></g>
+                <path d="M0 104Q70 77 148 88T244 79V106H0Z" fill="url(#field-sf)"/>
+                <path d="M0 101Q73 74 176 93T251 86M30 106Q100 83 200 105M92 107Q166 77 248 77M139 107Q191 84 244 86" fill="none" stroke="#c2d6ff" strokeWidth="1.4" opacity=".55"/>
+              </svg>
+              <h2>현재 모돈 <strong>{sowLoadError ? '—' : dashboardStats.total}</strong>두</h2>
+              <div>
+                {sows.length > 0 && <button onClick={() => setShowParityModal(true)}><Activity c="w-4 h-4" />산차별 현황</button>}
+                <button onClick={openAllList}><Search c="w-4 h-4" />검색/목록</button>
+              </div>
+            </section>
+
+            {sows.length > 0 && (
+              <section className="metrics" aria-label="주요 생산성 지표">
+                <Metric icon="sow" label="연평균 상시 모돈수" value={dashboardStats.avgSows} unit="두"
+                  note={farmSettings.avgSowCount > 0 ? '월말 기록 및 평균' : '현재 모돈수 기준'} onClick={() => setShowMonthlySowModal(true)} />
+                <Metric icon="truck" label="최근 1년 출하두수" value={dashboardStats.yearlyShipped.toLocaleString()} unit="두"
+                  note={dashboardStats.dbYearlyShipped > 0 ? '실제 출하 기준' : '이유두수 기준 추정'} />
+                <Metric icon="psy" label="현재 PSY" value={dashboardStats.psy} unit="두" note="수기 이유두수" onClick={() => setShowFormulaModal(true)} />
+                <Metric icon="msy" label="현재 MSY" value={dashboardStats.msy} unit="두" note="최근 출하량 기준" onClick={() => setShowFormulaModal(true)} />
+                <Metric icon="feed" label="농장 전체 FCR" value={dashboardStats.totalFcr} note="번식돈 사료 포함" onClick={() => setShowFormulaModal(true)} />
+              </section>
+            )}
             <SowProductivityPanel sows={sows} error={sowLoadError} />
             {sows.length > 0 ? (
-              <div className="mb-6 space-y-5 animate-[slideUp_0.3s_ease-out]">
-                
-                {/* 생산성 주요 연산 카드 그리드 */}
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  <div onClick={() => setShowMonthlySowModal(true)} className="bg-slate-800 text-white p-3.5 rounded-2xl flex flex-col justify-between shadow-md cursor-pointer hover:shadow-lg active:scale-95 transition-all relative overflow-hidden">
-                    <div className="flex flex-col mb-2 relative z-10"><div className="flex justify-between items-start"><span className="text-[11px] font-bold text-slate-300">연평균 상시 모돈수</span><ChevronRight c="w-4 h-4 text-slate-500" /></div><span className="text-[9px] text-slate-500 mt-0.5">월말 기록 입력 및 평균 계산</span></div>
-                    <div className="flex items-baseline relative z-10"><span className="text-3xl font-black text-white px-1">{(farmSettings || {}).avgSowCount > 0 ? (farmSettings || {}).avgSowCount : ((dashboardStats || {}).total || 0)}</span><span className="text-xs ml-1 font-bold text-slate-400">두</span></div>
+              <div className="report-stack">
+                <section className="report-box weeks">
+                  <div className="week-heading">
+                    <h2><PopIcon name="week" />주간 이유 성적</h2>
+                    <button className="add-week" onClick={() => openWeaningModal()}><Plus c="w-4 h-4" />추가</button>
+                    <button className="export" onClick={downloadWeaningExcel}><Download c="w-4 h-4" />엑셀</button>
                   </div>
-                  <div className="bg-slate-800 text-white p-3.5 rounded-2xl flex flex-col justify-between shadow-md">
-                    <div className="flex flex-col mb-2"><span className="text-[11px] font-bold text-slate-300">최근 1년 출하두수</span><span className="text-[9px] text-slate-500">사육현황(실제 출하) 우선</span></div>
-                    <div className="flex items-baseline"><span className="text-3xl font-black text-white px-1">{((dashboardStats || {}).dbYearlyShipped || 0) > 0 ? ((dashboardStats || {}).dbYearlyShipped || 0).toLocaleString() : ((dashboardStats || {}).autoShipped || 0).toLocaleString()}</span><span className="text-xs ml-1 font-bold text-slate-400">두</span></div>
-                  </div>
-                  <div onClick={() => setShowFormulaModal(true)} className="bg-gradient-to-br from-indigo-500 to-indigo-600 text-white p-4 rounded-2xl flex flex-col justify-center shadow-md cursor-pointer hover:shadow-lg active:scale-95 transition-all">
-                    <div className="flex items-center justify-between mb-1"><div className="flex flex-col"><span className="text-[11px] font-bold text-indigo-200">현재 PSY</span><span className="text-[9px] text-indigo-300 mt-0.5">수기 이유두수 기준</span></div><Activity c="w-4 h-4 text-indigo-300 opacity-50" /></div>
-                    <div className="flex items-baseline"><span className="text-3xl font-black">{(dashboardStats || {}).psy || '0.0'}</span><span className="text-sm font-bold ml-1 text-indigo-100">두</span></div>
-                  </div>
-                  <div onClick={() => setShowFormulaModal(true)} className="bg-gradient-to-br from-violet-500 to-violet-600 text-white p-4 rounded-2xl flex flex-col justify-center shadow-md relative overflow-hidden cursor-pointer hover:shadow-lg active:scale-95 transition-all">
-                    <div className="flex items-center justify-between mb-1"><div className="flex flex-col"><span className="text-[11px] font-bold text-violet-200">현재 MSY</span><span className="text-[9px] text-violet-300 mt-0.5">최근 출하량 기준</span></div><Activity c="w-4 h-4 text-violet-300 opacity-50" /></div>
-                    <div className="flex items-baseline"><span className="text-3xl font-black">{(dashboardStats || {}).msy || '0.0'}</span><span className="text-sm font-bold ml-1 text-violet-100">두</span></div>
-                  </div>
-                  <div onClick={() => setShowFormulaModal(true)} className="bg-gradient-to-br from-slate-600 to-slate-700 text-white p-4 rounded-2xl flex flex-col justify-center shadow-md relative overflow-hidden cursor-pointer hover:shadow-lg active:scale-95 transition-all">
-                    <div className="flex items-center justify-between mb-1"><div className="flex flex-col"><span className="text-[11px] font-bold text-slate-200">농장 전체 FCR</span><span className="text-[9px] text-slate-300 mt-0.5">번식돈 사료 등 전체 포함</span></div><Activity c="w-4 h-4 text-slate-400 opacity-50" /></div>
-                    <div className="flex items-baseline"><span className="text-3xl font-black">{(dashboardStats || {}).totalFcr || '0.00'}</span><span className="text-xs font-bold ml-1 text-slate-400">(종합 효율)</span></div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2 mt-2">
-                  <button onClick={() => setShowParityModal(true)} className="bg-white border border-slate-200 text-slate-800 p-4 rounded-2xl shadow-sm flex flex-col items-center justify-center gap-2 font-black active:scale-95 transition-transform appearance-none outline-none w-full text-center">
-                    <div className="bg-indigo-50 p-2 rounded-full"><Activity c="w-5 h-5 text-indigo-500" /></div><span className="text-xs">산차별 현황</span>
-                  </button>
-                </div>
-
-                {/* 주간 이유 성적 */}
-                <div className="mt-4 bg-blue-50 border border-blue-100 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-                  <div className="flex justify-between items-center mb-3">
-                    <h3 className="text-sm font-black text-blue-800">주간 이유 성적 <span className="text-[10px] bg-white text-blue-500 px-1.5 py-0.5 rounded font-bold ml-1">직접 기록</span></h3>
-                    <div className="flex gap-2">
-                      <button onClick={() => openWeaningModal()} className="bg-blue-100 text-blue-700 px-2 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all shadow-sm hover:bg-blue-200"><Plus c="w-3.5 h-3.5" /> 추가</button>
-                      <button onClick={downloadWeaningExcel} className="bg-blue-600 text-white px-2 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all shadow-sm hover:bg-blue-700"><Download c="w-3.5 h-3.5" /> 엑셀</button>
-                    </div>
-                  </div>
-                  <div className="flex overflow-x-auto gap-2 pb-2 snap-x no-scrollbar">
-                    {sortedWeaningRecords.length === 0 ? <div className="w-full text-center py-4 bg-white/50 border border-dashed border-blue-200 rounded-xl text-xs font-bold text-blue-400">직접 기록된 이유 성적이 없습니다.</div> : sortedWeaningRecords.map(stat => {
+                  <WeekStrip>
+                    {sortedWeaningRecords.length === 0 ? <div className="empty-week">직접 기록된 이유 성적이 없습니다.</div> : sortedWeaningRecords.map(stat => {
                       const st = stat || {};
                       const weanedPerSow = (st.sowCount && st.sowCount > 0) ? (st.totalWeaned / st.sowCount).toFixed(1) : '0.0';
                       return (
-                        <button key={st.date} type="button" onClick={() => openWeaningModal(st)} className="min-w-[125px] max-w-[125px] bg-white border border-blue-200 rounded-xl p-3 flex flex-col justify-center relative shadow-sm snap-start shrink-0 cursor-pointer hover:border-blue-400 active:scale-95 transition-all text-left outline-none appearance-none">
-                          <span className="text-[11px] font-black text-slate-500 mb-2">{(st.date||'').substring(5).replace('-','/')} 이유</span>
-                          <div className="flex flex-col gap-1 w-full">
-                            <div className="flex justify-between items-center w-full bg-slate-50 px-1.5 py-1 rounded"><span className="text-[9px] font-bold text-slate-500">모돈</span><span className="text-[11px] font-black text-slate-800">{st.sowCount||0}<span className="text-[8px] font-normal ml-0.5">복</span></span></div>
-                            <div className="flex justify-between items-center w-full bg-blue-50 px-1.5 py-1 rounded border border-blue-100"><span className="text-[9px] font-bold text-blue-600">총 이유</span><span className="text-[11px] font-black text-blue-700">{st.totalWeaned||0}<span className="text-[8px] font-normal ml-0.5">두</span></span></div>
-                            <div className="flex justify-between items-center w-full bg-indigo-50 border border-indigo-200 px-1.5 py-1 rounded"><span className="text-[10px] font-black text-indigo-700">복당</span><span className="text-[12px] font-black text-indigo-900">{weanedPerSow}</span></div>
-                          </div>
+                        <button key={st.date} type="button" onClick={() => openWeaningModal(st)} className="week-card">
+                          <strong>{(st.date||"").substring(5).replace("-","/")} 이유</strong>
+                          <span>모돈<b>{st.sowCount||0}<small>복</small></b></span>
+                          <span>총 이유<b>{st.totalWeaned||0}<small>두</small></b></span>
+                          <span className="per-sow">복당<b>{weanedPerSow}<small>두</small></b></span>
                         </button>
                       );
                     })}
-                  </div>
+                  </WeekStrip>
                   {(() => {
                     const currentYearStr = new Date().getFullYear().toString();
                     let yearlyTotalWeaned = 0;
@@ -933,26 +1160,22 @@
                     
                     if (sortedWeaningRecords.length > 0) {
                         return (
-                            <div className="mt-3 bg-indigo-50 border border-indigo-200 rounded-xl p-3 flex justify-between items-center shadow-sm">
-                              <span className="text-xs font-black text-indigo-800">🤱 올해 평균 복당 이유두수</span>
-                              <span className="text-lg font-black text-indigo-900 tracking-tight">
-                                {yearlyAvgWeanedPerSow} <span className="text-xs font-bold">두</span>
-                              </span>
+                            <div className="year-weaned">
+                              올해 평균 복당 이유두수
+                              <strong>{yearlyAvgWeanedPerSow}<small>두</small></strong>
                             </div>
                         );
                     }
                     return null;
                   })()}
-                </div>
+                </section>
 
                 {/* 월별 교배 및 분만 실적 (Accordion) */}
-                <div className="mt-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-                  <div className="flex justify-between items-center mb-3 cursor-pointer select-none" onClick={() => setIsFarrowingScheduleOpen(!isFarrowingScheduleOpen)}>
-                    <h3 className="text-sm font-black text-slate-800">월별 교배 및 분만 실적 <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded font-bold ml-1">최근 순</span></h3>
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-1">{isFarrowingScheduleOpen ? '접기' : '펼치기'} <ChevronRight c={`w-4 h-4 transition-transform duration-300 ${isFarrowingScheduleOpen ? '-rotate-90' : 'rotate-90'}`} /></span>
-                  </div>
+                <section className="report-box">
+                  <ReportHeading icon="birth" title="월별 교배 및 분만 실적" hint="최근 순 · 월별 모돈 목록"
+                    expanded={isFarrowingScheduleOpen} onToggle={() => setIsFarrowingScheduleOpen(!isFarrowingScheduleOpen)} />
                   {isFarrowingScheduleOpen && (
-                    <div className="flex overflow-x-auto gap-2 pb-2 snap-x no-scrollbar animate-[slideUp_0.2s_ease-out]">
+                    <div className="flex overflow-x-auto gap-2 pb-2 snap-x months animate-[slideUp_0.2s_ease-out]">
                       {monthlyActivityStats.length === 0 ? <div className="w-full text-center py-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs font-bold text-slate-400">기록된 실적이 없습니다.</div> : monthlyActivityStats.map(stat => {
                         const [yyyy, mm] = stat.month.split('-');
                         return (
@@ -967,20 +1190,14 @@
                       })}
                     </div>
                   )}
-                </div>
+                </section>
 
                 {/* 사료량 연동 대시보드 (Accordion) */}
-                <div className="mt-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 gap-1 cursor-pointer select-none" onClick={() => setIsFeedScheduleOpen(!isFeedScheduleOpen)}>
-                    <h3 className="text-sm font-black text-slate-800 flex flex-wrap items-center gap-1.5">
-                      올해 월별 사료 주문 요약
-                      <span className="text-[10px] bg-amber-50 text-amber-600 px-1.5 py-0.5 rounded font-bold">사료 발주 연동</span>
-                      <span className="text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded font-bold animate-pulse">💡 카드 클릭 시 엑셀 보기</span>
-                    </h3>
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-1 self-end sm:self-auto">{isFeedScheduleOpen ? '접기' : '펼치기'} <ChevronRight c={`w-4 h-4 transition-transform duration-300 ${isFeedScheduleOpen ? '-rotate-90' : 'rotate-90'}`} /></span>
-                  </div>
+                <section className="report-box">
+                  <ReportHeading icon="feed" title="올해 월별 사료 주문 요약" hint="사료 발주 연동 · 월별 입고 내역"
+                    expanded={isFeedScheduleOpen} onToggle={() => setIsFeedScheduleOpen(!isFeedScheduleOpen)} />
                   {isFeedScheduleOpen && (
-                    <div className="flex overflow-x-auto gap-2 pb-2 snap-x no-scrollbar animate-[slideUp_0.2s_ease-out]">
+                    <div className="flex overflow-x-auto gap-2 pb-2 snap-x months animate-[slideUp_0.2s_ease-out]">
                       {monthlyFeedStats.length === 0 ? <div className="w-full text-center py-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs font-bold text-slate-400">올해 기록된 사료 데이터가 없습니다.</div> : monthlyFeedStats.map(stat => {
                         const [yyyy, mm] = stat.ym.split('-');
                         const typesArr = Object.entries(stat.types).sort((a, b) =>
@@ -999,20 +1216,14 @@
                       })}
                     </div>
                   )}
-                </div>
+                </section>
 
                 {/* 올해 월별 출하 정산 요약 (Accordion) */}
-                <div className="mt-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 gap-1 cursor-pointer select-none" onClick={() => setIsSettlementScheduleOpen(!isSettlementScheduleOpen)}>
-                    <h3 className="text-sm font-black text-slate-800 flex flex-wrap items-center gap-1.5">
-                      올해 월별 출하 정산 요약
-                      <span className="text-[10px] bg-emerald-50 text-emerald-600 px-1.5 py-0.5 rounded font-bold">출하 정산 연동</span>
-                      <span className="text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded font-bold animate-pulse">💡 클릭 시 상세 내역</span>
-                    </h3>
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-1 self-end sm:self-auto">{isSettlementScheduleOpen ? '접기' : '펼치기'} <ChevronRight c={`w-4 h-4 transition-transform duration-300 ${isSettlementScheduleOpen ? '-rotate-90' : 'rotate-90'}`} /></span>
-                  </div>
+                <section className="report-box">
+                  <ReportHeading icon="sales" title="올해 월별 출하 정산 요약" hint="원패스 연동 · 월별 정산 내역"
+                    expanded={isSettlementScheduleOpen} onToggle={() => setIsSettlementScheduleOpen(!isSettlementScheduleOpen)} />
                   {isSettlementScheduleOpen && (
-                    <div className="flex overflow-x-auto gap-2 pb-2 snap-x no-scrollbar animate-[slideUp_0.2s_ease-out]">
+                    <div className="flex overflow-x-auto gap-2 pb-2 snap-x months sales animate-[slideUp_0.2s_ease-out]">
                       {monthlySettlementStats.length === 0 ? <div className="w-full text-center py-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs font-bold text-slate-400">등록된 출하 정산 데이터가 없습니다.</div> : monthlySettlementStats.map((stat) => {
                         const [yyyy, mm] = stat.ym.split('-');
                         return (
@@ -1030,28 +1241,22 @@
                   )}
                   {isSettlementScheduleOpen && monthlySettlementStats.length > 0 && (
                     <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-xl p-3 flex justify-between items-center shadow-sm animate-[slideUp_0.2s_ease-out]">
-                      <span className="text-xs font-black text-emerald-700">💰 올해 누적 총 매출액</span>
+                      <span className="text-xs font-black text-emerald-700">올해 누적 총 매출액</span>
                       <span className="text-lg font-black text-emerald-800 tracking-tight">
                         {Math.round(monthlySettlementStats.reduce((sum, stat) => sum + stat.revenue, 0)).toLocaleString()} <span className="text-xs font-bold">원</span>
                       </span>
                     </div>
                   )}
-                </div>
+                </section>
 
                 {/* 올해 사육단계별 월간 폐사/도태 현황 그리드 (Accordion) */}
-                <div className="mt-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-                  <div className="flex justify-between items-center mb-3">
-                    <div className="flex flex-col flex-1 cursor-pointer select-none" onClick={() => setIsMortalityScheduleOpen(!isMortalityScheduleOpen)}>
-                      <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">올해 사육단계별 월간 폐사/도태 현황</h3>
-                      <span className="text-[10px] font-bold text-slate-400 mt-0.5">※ 칸 클릭 시, 해당 월의 상세 일령별 폐사/도태 보고서가 열립니다</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {isMortalityScheduleOpen && <button onClick={(e) => { e.stopPropagation(); downloadMortalityExcel(); }} className="bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1 transition-all"><Download c="w-3.5 h-3.5" /> 엑셀</button>}
-                      <span className="text-slate-400 font-bold text-xs flex items-center gap-1 cursor-pointer select-none" onClick={() => setIsMortalityScheduleOpen(!isMortalityScheduleOpen)}>{isMortalityScheduleOpen ? '접기' : '펼치기'} <ChevronRight c={`w-4 h-4 transition-transform duration-300 ${isMortalityScheduleOpen ? '-rotate-90' : 'rotate-90'}`} /></span>
-                    </div>
-                  </div>
+                <section className="report-box">
+                  <ReportHeading icon="loss" title="올해 월별 폐사·도태 현황" hint="이유·육성 두수를 누르면 일령별 기록이 열립니다"
+                    expanded={isMortalityScheduleOpen} onToggle={() => setIsMortalityScheduleOpen(!isMortalityScheduleOpen)}>
+                    {isMortalityScheduleOpen && <button className="export" onClick={downloadMortalityExcel}><Download c="w-4 h-4" />엑셀</button>}
+                  </ReportHeading>
                   {isMortalityScheduleOpen && (
-                    <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-inner no-scrollbar animate-[slideUp_0.2s_ease-out]">
+                    <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-inner months animate-[slideUp_0.2s_ease-out]">
                       <table className="w-full text-xs font-mono border-collapse excel-table text-slate-700 min-w-[900px]">
                         <thead>
                           <tr className="bg-slate-100 text-slate-500 font-bold text-center">
@@ -1092,16 +1297,14 @@
                       </table>
                     </div>
                   )}
-                </div>
+                </section>
 
                 {/* 출하 기록 및 예정 (Accordion) */}
-                <div className="mt-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm relative overflow-hidden">
-                  <div className="flex justify-between items-center mb-3 cursor-pointer select-none" onClick={() => setIsShipmentScheduleOpen(!isShipmentScheduleOpen)}>
-                    <h3 className="text-sm font-black text-slate-800">출하 기록 및 예정 <span className="text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded font-bold ml-1">사육현황 연동</span></h3>
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-1">{isShipmentScheduleOpen ? '접기' : '펼치기'} <ChevronRight c={`w-4 h-4 transition-transform duration-300 ${isShipmentScheduleOpen ? '-rotate-90' : 'rotate-90'}`} /></span>
-                  </div>
+                <section className="report-box">
+                  <ReportHeading icon="truck" title="출하 기록 및 예정" hint="사육현황 연동"
+                    expanded={isShipmentScheduleOpen} onToggle={() => setIsShipmentScheduleOpen(!isShipmentScheduleOpen)} />
                   {isShipmentScheduleOpen && (
-                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-60 overflow-y-auto no-scrollbar pb-2 animate-[slideUp_0.2s_ease-out]">
+                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-60 overflow-y-auto shipment-grid pb-2 animate-[slideUp_0.2s_ease-out]">
                       {groupedShipments.length === 0 ? <div className="col-span-full text-center py-6 bg-slate-50 rounded-xl text-xs font-bold text-slate-400">등록된 출하 기록이 없습니다.</div> : groupedShipments.map((record, idx) => {
                         const isExpected = record.isExpected;
                         return (
@@ -1115,7 +1318,7 @@
                       })}
                     </div>
                   )}
-                </div>
+                </section>
 
               </div>
             ) : (
@@ -1131,7 +1334,7 @@
           {showSowListModal && (
             <div className="fixed inset-0 bg-slate-50 z-50 flex flex-col animate-[slideUp_0.2s_ease-out]">
               <header className="bg-white border-b border-slate-200 p-4 sticky top-0 z-10 shadow-sm flex items-center gap-3">
-                <button onClick={() => { setShowSowListModal(false); setListFilter(null); }} className="p-2 bg-slate-100 rounded-lg text-slate-500 hover:text-slate-800 transition"><ArrowLeft c="w-5 h-5" /></button>
+                <button aria-label="목록 닫기" onClick={() => { setShowSowListModal(false); setListFilter(null); }} className="p-2 bg-slate-100 rounded-lg text-slate-500 hover:text-slate-800 transition"><ArrowLeft c="w-5 h-5" /></button>
                 <div className="relative flex-1"><div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><Search c="w-4 h-4 text-slate-400" /></div><input type="text" placeholder="개체 번호 검색..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full pl-9 pr-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 transition-all" /></div>
               </header>
               <div className="flex-1 overflow-y-auto p-4 max-w-3xl mx-auto w-full pb-24">
@@ -1197,7 +1400,7 @@
           {showWeaningModal && (
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[90] flex items-end md:items-center justify-center p-4">
               <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl animate-[slideUp_0.2s_ease-out]">
-                <div className="flex justify-between items-center mb-6"><div className="flex flex-col"><h3 className="text-lg font-black text-slate-800">이유 성적 기록</h3><span className="text-xs font-bold text-blue-600">{isEditingWeaning ? '기록 수정' : '새 기록 추가'}</span></div><button onClick={() => setShowWeaningModal(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800"><X c="w-5 h-5" /></button></div>
+                <div className="flex justify-between items-center mb-6"><div className="flex flex-col"><h3 className="text-lg font-black text-slate-800">이유 성적 기록</h3><span className="text-xs font-bold text-blue-600">{isEditingWeaning ? '기록 수정' : '새 기록 추가'}</span></div><button aria-label="닫기" onClick={() => setShowWeaningModal(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800"><X c="w-5 h-5" /></button></div>
                 <form onSubmit={handleSaveWeaning} className="space-y-4 border-t border-slate-100 pt-4">
                   <div><label className="text-[11px] font-bold text-slate-500 block mb-1">이유일 (날짜)</label><input type="date" required value={weaningForm.date || ''} onChange={e => setWeaningForm({...weaningForm, date: e.target.value})} disabled={isEditingWeaning} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-black outline-none focus:border-blue-400 disabled:opacity-50 disabled:cursor-not-allowed" />{isEditingWeaning && <p className="text-[9px] text-slate-400 mt-1">수정 시 날짜는 변경할 수 없습니다. 삭제 후 다시 등록해주세요.</p>}</div>
                   <div className="grid grid-cols-2 gap-4">
@@ -1214,7 +1417,7 @@
           {showFormulaModal && (
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[80] flex items-end md:items-center justify-center p-4">
               <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl animate-[slideUp_0.2s_ease-out] max-h-[85vh] overflow-y-auto no-scrollbar">
-                <div className="flex justify-between items-center mb-5 sticky top-0 bg-white pb-3 border-b border-slate-100"><h3 className="text-lg font-black text-slate-800">농장 핵심 지표 계산식</h3><button onClick={() => setShowFormulaModal(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800 transition-colors"><X c="w-5 h-5" /></button></div>
+                <div className="flex justify-between items-center mb-5 sticky top-0 bg-white pb-3 border-b border-slate-100"><h3 className="text-lg font-black text-slate-800">농장 핵심 지표 계산식</h3><button aria-label="닫기" onClick={() => setShowFormulaModal(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800 transition-colors"><X c="w-5 h-5" /></button></div>
                 <div className="space-y-4">
                   <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100">
                     <h4 className="text-xs font-black text-indigo-600 mb-2">현재 PSY (모돈당 연간 이유두수)</h4><p className="text-[11px] font-bold text-slate-600 mb-2">최근 1년 총 이유두수 ÷ 연평균 상시 모돈수</p>
@@ -1241,7 +1444,7 @@
           {showParityModal && (
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[80] flex items-end md:items-center justify-center p-4">
               <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl animate-[slideUp_0.2s_ease-out]">
-                <div className="flex justify-between items-center mb-6"><div className="flex flex-col"><h3 className="text-lg font-black text-slate-800">산차별 현황</h3><span className="text-xs font-bold text-indigo-500">클릭하여 해당 산차 목록 확인</span></div><button onClick={() => setShowParityModal(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800 transition-colors"><X c="w-5 h-5" /></button></div>
+                <div className="flex justify-between items-center mb-6"><div className="flex flex-col"><h3 className="text-lg font-black text-slate-800">산차별 현황</h3><span className="text-xs font-bold text-indigo-500">클릭하여 해당 산차 목록 확인</span></div><button aria-label="닫기" onClick={() => setShowParityModal(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800 transition-colors"><X c="w-5 h-5" /></button></div>
                 <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-[60vh] overflow-y-auto no-scrollbar pb-4">
                   {Object.keys((dashboardStats || {}).parity || {}).sort((a,b) => Number(a) - Number(b)).map(p => (
                     <button type="button" key={p} onClick={() => { setShowParityModal(false); openFilteredList('parity', Number(p)); }} className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col items-center shadow-sm cursor-pointer hover:border-blue-300 hover:bg-blue-50 active:scale-95 transition-all appearance-none outline-none"><span className="text-[10px] font-bold text-slate-400 mb-0.5">{p}산</span><span className="text-lg font-black text-slate-800">{((dashboardStats || {}).parity || {})[p] || 0}<span className="text-[10px] font-bold ml-0.5">두</span></span></button>
@@ -1254,7 +1457,7 @@
           {showMonthlySowModal && (
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[80] flex items-end md:items-center justify-center p-4">
               <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl animate-[slideUp_0.2s_ease-out]">
-                <div className="flex justify-between items-center mb-6"><div className="flex flex-col"><h3 className="text-lg font-black text-slate-800">월말 상시 모돈수 기록</h3><span className="text-xs font-bold text-blue-600">현재 달은 실시간 연동되어 고정됩니다</span></div><button onClick={() => setShowMonthlySowModal(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800 transition-colors"><X c="w-5 h-5" /></button></div>
+                <div className="flex justify-between items-center mb-6"><div className="flex flex-col"><h3 className="text-lg font-black text-slate-800">월말 상시 모돈수 기록</h3><span className="text-xs font-bold text-blue-600">현재 달은 실시간 연동되어 고정됩니다</span></div><button aria-label="닫기" onClick={() => setShowMonthlySowModal(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800 transition-colors"><X c="w-5 h-5" /></button></div>
                 <div className="flex justify-between items-center bg-slate-50 border border-slate-200 p-2 rounded-xl mb-4"><button onClick={() => setSelectedYear(y => y - 1)} className="p-2 hover:bg-slate-200 rounded-lg transition-colors"><ArrowLeft c="w-4 h-4 text-slate-600"/></button><span className="font-black text-slate-800">{selectedYear}년</span><button onClick={() => setSelectedYear(y => y + 1)} className="p-2 hover:bg-slate-200 rounded-lg transition-colors"><ChevronRight c="w-4 h-4 text-slate-600"/></button></div>
                 <div className="grid grid-cols-3 gap-2 mb-4 max-h-[45vh] overflow-y-auto no-scrollbar pb-2">
                   {Array.from({length: 12}, (_, i) => {
@@ -1276,11 +1479,11 @@
           )}
 
           {/* 모돈 추가 플로팅 버튼 및 팝업 */}
-          <button onClick={() => { setShowSowListModal(false); setShowAddSow(true); }} className="fixed bottom-6 right-6 bg-slate-800 text-white w-14 h-14 rounded-full shadow-xl flex items-center justify-center hover:bg-slate-700 active:scale-95 transition-transform z-[60]"><Plus c="w-6 h-6" /></button>
+          <button aria-label="새 모돈 등록" onClick={() => { setShowSowListModal(false); setShowAddSow(true); }} className="new-sow fixed bottom-6 right-6 bg-slate-800 text-white w-14 h-14 rounded-full shadow-xl flex items-center justify-center hover:bg-slate-700 active:scale-95 transition-transform z-[60]"><Plus c="w-6 h-6" /></button>
           {showAddSow && (
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[70] flex items-end md:items-center justify-center p-4">
               <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl animate-[slideUp_0.2s_ease-out]">
-                <div className="flex justify-between items-center mb-6"><h3 className="text-lg font-black text-slate-800">새 모돈 등록</h3><button onClick={() => setShowAddSow(false)} className="p-2 bg-slate-100 rounded-full text-slate-500"><X c="w-5 h-5" /></button></div>
+                <div className="flex justify-between items-center mb-6"><h3 className="text-lg font-black text-slate-800">새 모돈 등록</h3><button aria-label="닫기" onClick={() => setShowAddSow(false)} className="p-2 bg-slate-100 rounded-full text-slate-500"><X c="w-5 h-5" /></button></div>
                 <form onSubmit={handleAddSow} className="space-y-4">
                   <div><label className="text-[11px] font-bold text-slate-500 block mb-1">개체 관리 번호</label><input type="text" required value={newSow.sowNo} onChange={e => setNewSow({...newSow, sowNo: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm font-black outline-none focus:border-blue-400" placeholder="예: 23-11" /></div>
                   <div className="grid grid-cols-2 gap-3">
@@ -1298,7 +1501,7 @@
               <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl animate-[slideUp_0.2s_ease-out]">
                 <div className="flex justify-between items-center mb-6">
                   <div className="flex flex-col"><h3 className="text-lg font-black text-slate-800">출하 상세 정보</h3><span className="text-xs font-bold text-indigo-500">{selectedShipment.date ? selectedShipment.date.replace(/-/g, '/') : '-'} 기준</span></div>
-                  <button onClick={() => setSelectedShipment(null)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800 transition-colors"><X c="w-5 h-5" /></button>
+                  <button aria-label="닫기" onClick={() => setSelectedShipment(null)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800 transition-colors"><X c="w-5 h-5" /></button>
                 </div>
                 <div className="grid grid-cols-2 gap-2 mb-3">
                   <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center flex flex-col justify-center shadow-sm"><span className="text-[10px] font-bold text-slate-500 mb-1">총두수</span><p className="text-lg font-black text-violet-600">{selectedShipment.count || 0}<span className="text-[10px] font-bold ml-0.5 text-violet-400">두</span></p></div>
@@ -1318,7 +1521,7 @@
           {selectedFeedMonth && (
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[90] flex items-center justify-center p-4">
               <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-[slideUp_0.2s_ease-out] max-h-[85vh]">
-                <div className="bg-slate-800 p-4 text-white flex justify-between items-center"><div className="flex items-center gap-2"><TableIcon c="w-5 h-5 text-amber-400" /><span className="font-black text-base">{selectedFeedMonth.ym.split('-')[0]}년 {parseInt(selectedFeedMonth.ym.split('-')[1])}월 사료 입고 내역</span></div><button onClick={() => setSelectedFeedMonth(null)} className="text-slate-300 hover:text-white p-1 rounded-lg transition-colors"><X c="w-5 h-5" /></button></div>
+                <div className="bg-slate-800 p-4 text-white flex justify-between items-center"><div className="flex items-center gap-2"><TableIcon c="w-5 h-5 text-amber-400" /><span className="font-black text-base">{selectedFeedMonth.ym.split('-')[0]}년 {parseInt(selectedFeedMonth.ym.split('-')[1])}월 사료 입고 내역</span></div><button aria-label="닫기" onClick={() => setSelectedFeedMonth(null)} className="text-slate-300 hover:text-white p-1 rounded-lg transition-colors"><X c="w-5 h-5" /></button></div>
                 <div className="p-5 flex-1 overflow-y-auto space-y-4">
                   <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 bg-slate-50 border border-slate-200 p-3.5 rounded-xl"><div className="text-xs text-slate-600 font-bold">* 이 리스트는 사료 주문 관리 전용 프로그램과 실시간 동기화된 결과입니다.</div><button onClick={() => downloadMonthlyFeedExcel(selectedFeedMonth)} className="bg-emerald-600 hover:bg-emerald-700 text-white font-black px-4 py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform shrink-0 self-start sm:self-auto"><Download c="w-4.5 h-4.5" /> 엑셀 파일 다운로드 (.xlsx)</button></div>
                   <div className="overflow-x-auto border border-slate-300 rounded-xl bg-white shadow-inner max-h-[380px] no-scrollbar">
@@ -1359,7 +1562,7 @@
           {selectedSettlementMonth && (
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[90] flex items-center justify-center p-4 animate-fade-in">
               <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden max-h-[85vh]">
-                <div className="bg-slate-800 p-4 text-white flex justify-between items-center"><div className="flex items-center gap-2"><TableIcon c="w-5 h-5 text-emerald-400" /><span className="font-black text-sm">{selectedSettlementMonth.ym.split('-')[0]}년 {parseInt(selectedSettlementMonth.ym.split('-')[1])}월 출하 정산 내역 (Excel)</span></div><button onClick={() => setSelectedSettlementMonth(null)} className="p-2 bg-slate-700 rounded-lg transition-colors hover:bg-slate-600"><X c="w-5 h-5" /></button></div>
+                <div className="bg-slate-800 p-4 text-white flex justify-between items-center"><div className="flex items-center gap-2"><TableIcon c="w-5 h-5 text-emerald-400" /><span className="font-black text-sm">{selectedSettlementMonth.ym.split('-')[0]}년 {parseInt(selectedSettlementMonth.ym.split('-')[1])}월 출하 정산 내역 (Excel)</span></div><button aria-label="닫기" onClick={() => setSelectedSettlementMonth(null)} className="p-2 bg-slate-700 rounded-lg transition-colors hover:bg-slate-600"><X c="w-5 h-5" /></button></div>
                 <div className="p-5 flex-1 overflow-y-auto space-y-4">
                   <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 bg-slate-50 border border-slate-200 p-3.5 rounded-xl"><div className="text-xs text-slate-600 font-bold">* 원패스 정산 앱과 실시간 동기화된 정밀 정산 내역입니다. (생체중 기반)</div><button onClick={() => downloadSettlementExcel(selectedSettlementMonth)} className="bg-emerald-600 hover:bg-emerald-700 text-white font-black px-4 py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform"><Download c="w-4 h-4" /> 엑셀 파일 다운로드 (.xlsx)</button></div>
                   <div className="overflow-x-auto border border-slate-300 rounded-xl bg-white shadow-inner max-h-[350px] no-scrollbar">
@@ -1392,7 +1595,7 @@
           {selectedMortalityDetail && (
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[90] flex items-center justify-center p-4 animate-fade-in">
               <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden max-h-[85vh]">
-                <div className="bg-slate-800 p-4 text-white flex justify-between items-center"><div className="flex items-center gap-2"><TableIcon c="w-5 h-5 text-rose-400" /><span className="font-black text-sm">성암농장 [{selectedMortalityDetail.category}] - {selectedMortalityDetail.monthLabel} 상세 기록</span></div><button onClick={() => setSelectedMortalityDetail(null)} className="p-2 bg-slate-100 rounded-lg transition-colors text-slate-800"><X c="w-5 h-5" /></button></div>
+                <div className="bg-slate-800 p-4 text-white flex justify-between items-center"><div className="flex items-center gap-2"><TableIcon c="w-5 h-5 text-rose-400" /><span className="font-black text-sm">성암농장 [{selectedMortalityDetail.category}] - {selectedMortalityDetail.monthLabel} 상세 기록</span></div><button aria-label="닫기" onClick={() => setSelectedMortalityDetail(null)} className="p-2 bg-slate-100 rounded-lg transition-colors text-slate-800"><X c="w-5 h-5" /></button></div>
                 <div className="p-5 flex-1 overflow-y-auto space-y-4">
                   <p className="text-xs font-bold text-slate-500">* {selectedMortalityDetail.category} 사육단계의 해당 월 상세 <strong>일령 구간별</strong> 폐사/도태 수합 내역입니다.</p>
                   <div className="overflow-x-auto border border-slate-300 rounded-xl bg-white shadow-inner max-h-[350px] no-scrollbar">

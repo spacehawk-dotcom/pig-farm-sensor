@@ -1,0 +1,84 @@
+/* 사료 주문 · 모돈 관리 공통 화면 */
+body.farm-pop {
+    --ink: #192947;
+    --soft: #566680;
+    --line: #e4eaf7;
+    --brand: linear-gradient(112deg, #233a79, #4444ad 66%, #7369da);
+    --icon: 35px;
+    min-height: 100vh;
+    color: var(--ink);
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    background: radial-gradient(ellipse 85% 420px at 5% 160px, #deecff, transparent),
+                radial-gradient(ellipse 85% 460px at 95% 360px, #e6e5ff, transparent), #f5f7ff;
+    letter-spacing: -.035em;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+}
+.farm-pop :is(button, a, input, select, textarea) { touch-action: manipulation; letter-spacing: inherit }
+.farm-pop :is(input, select, textarea) { min-width: 0; max-width: 100% }
+.farm-pop :is(button, a, input, select, textarea):focus-visible { outline: 3px solid #737ff4; outline-offset: 2px }
+.farm-pop button:enabled:active { filter: brightness(.94) }
+.farm-page { max-width: 1020px; margin: auto; padding: 0 18px 85px }
+.farm-bar, .farm-bar h1, .farm-bar a, .farm-hero div, .farm-hero button, .pop-title {
+    display: flex; align-items: center; gap: 8px;
+}
+.farm-bar { min-height: 70px; justify-content: space-between; padding: 10px 0 }
+.farm-bar h1 { font-size: 20px; font-weight: 800; letter-spacing: -.055em; line-height: 1.3 }
+.farm-bar a, .farm-hero button {
+    min-height: 38px; background: white; color: #425176; padding: 8px 12px;
+    border-radius: 12px; box-shadow: 0 2px 5px #162c5d08; font-size: 13px; font-weight: 700; gap: 5px;
+}
+.farm-hero {
+    border-radius: 21px; margin-bottom: 14px; min-height: 130px; padding: 19px 24px;
+    background: url("farm-scene.svg") right bottom / min(56%, 313px) auto no-repeat, var(--brand);
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; color: white;
+}
+.farm-hero h2 { font-size: 19px; line-height: 1.3; font-weight: 700; letter-spacing: -.045em }
+.farm-hero strong { font-size: 36px; font-weight: 800; line-height: 1.1; margin: 0 4px }
+.farm-hero button { color: #343e9d }
+.farm-hero button:last-child { background: #ffffff1c; color: white; border: 1px solid #ffffff55 }
+.farm-pop .pop-panel, .farm-pop .pop-tile {
+    min-width: 0; border-radius: 18px; box-shadow: 0 3px 10px #162c5d09; background: white; padding: 18px;
+}
+.farm-pop .pop-title { font-size: 17px; font-weight: 800; color: var(--ink); letter-spacing: -.045em; line-height: 1.4 }
+.pop-icon {
+    display: grid; place-items: center; width: var(--icon); height: var(--icon); position: relative; flex: none;
+    background: linear-gradient(148deg, var(--wash), var(--hue) 80%);
+    box-shadow: 0 4px 9px color-mix(in srgb, var(--hue) 24%, transparent), inset 0 1px 2px #ffffffa8, inset 0 -2px 1px #09173418;
+    border-radius: 30%; color: #fff; overflow: hidden;
+}
+.pop-icon::before { content: ""; position: absolute; width: 135%; height: 90%; left: -20%; top: -43%; border-radius: 50%; background: #ffffff1a; transform: rotate(-12deg) }
+.pop-icon svg { width: 61%; height: 61%; position: relative; filter: drop-shadow(0 1px 1px #23284525); stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; fill: none }
+.pop-rose { --wash: #ff96bb; --hue: #e84175 }
+.pop-teal { --wash: #55dace; --hue: #039d91 }
+.pop-blue { --wash: #72bcff; --hue: #3072ee }
+.pop-violet { --wash: #b290ff; --hue: #7549da }
+.pop-orange { --wash: #ffce4c; --hue: #ec7e17 }
+.pop-indigo { --wash: #869fff; --hue: #5152cb }
+.farm-pop .pop-primary { background: linear-gradient(135deg,#5762d5,#4642b0); color: white; box-shadow: 0 4px 10px #4642b021 }
+.farm-pop .fixed.inset-0.backdrop-blur-sm { background: #17264b88 }
+.farm-pop .fixed.inset-0.backdrop-blur-sm > div { max-height: 92dvh; overflow-y: auto; border-radius: 22px }
+.farm-pop .fixed.inset-0 button.bg-slate-800 { background: var(--brand) }
+.farm-pop .fixed.inset-0 h3.text-slate-800 { color: #293a77 }
+@media (hover:hover) {
+    .farm-bar a:hover, .farm-hero button:hover, .farm-pop .pop-primary:hover { filter: brightness(.96) }
+    .farm-pop button.pop-tile:hover { box-shadow: inset 0 0 0 1.5px #8396fb }
+}
+@media (max-width:600px) {
+    body.farm-pop { --icon: 31px }
+    .farm-page { padding-inline: 12px }
+    .farm-bar { min-height: 60px; gap: 5px }
+    .farm-bar h1 { font-size: 17px; gap: 5px }
+    .farm-bar h1 svg { width: 25px }
+    .farm-bar a, .farm-hero button { font-size: 12px; padding: 7px 9px; min-height: 36px; gap: 3px }
+    .farm-hero { margin-bottom: 10px; min-height: 112px; padding: 16px; gap: 10px; background-size: 48% auto, cover }
+    .farm-hero strong { font-size: 30px }
+    .farm-hero h2 { font-size: 16px }
+    .farm-pop .pop-panel, .farm-pop .pop-tile { padding: 13px; border-radius: 16px }
+    .farm-pop .pop-title { font-size: 15px; gap: 7px }
+}
+@media (max-width:350px) {
+    .farm-hero button svg { display: none }
+    .farm-bar h1 { font-size: 15px }
+    .farm-bar h1 svg { width: 21px }
+}
