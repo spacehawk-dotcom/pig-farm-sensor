@@ -57,7 +57,10 @@
                 ...(Number.isFinite(s?.nursingPigs)?['포유 자돈 추정 '+s.nursingPigs+'두']:[]),...r.notes];
             return '<p><b>'+monthLabel(r.month)+'</b> · '+escape(lines.join(' · ')||'추가 정보 없음')+'</p>';
         }).join('');
-        return '<section class="sheet"><div class="period"><strong>'+a.month.slice(0,4)+'년 '+shortDate(a.asOf)+' → '+
+        const total = Number.isFinite(b.stock?.total) ? b.stock.total.toLocaleString('ko-KR') : null;
+        const hero = '<section class="farm-hero"><p>'+escape(b.month.slice(0,4)+'년 '+shortDate(b.asOf))+' 기준</p><h2>'+
+            (total !== null ? '총 사육 <strong>'+total+'</strong>두' : '월말 재고 미확인')+'</h2></section>';
+        return hero+'<section class="sheet"><div class="period"><strong>'+a.month.slice(0,4)+'년 '+shortDate(a.asOf)+' → '+
             (a.month.slice(0,4)===b.month.slice(0,4)?'':b.month.slice(0,4)+'년 ')+shortDate(b.asOf)+'</strong><span>'+(b.live?'전월 전체와 이번 달 누계':'두 달의 월말 기록')+'</span></div>'+
             '<table aria-label="월별 이력제 신고 비교표"><thead><tr><th scope="col">항목</th>'+header(a)+header(b)+'<th scope="col">증감</th></tr></thead>'+
             '<tbody>'+section('사육두수 (두)')+rows('stock',stock)+'</tbody><tbody>'+section('월간 생산 실적')+rows('stats',statsRows)+'</tbody></table></section>'+

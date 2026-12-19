@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#11564e">
+<meta name="theme-color" content="#233a79">
 <title>이력제 신고 · 성암농장</title>
 <style>
 *{box-sizing:border-box}
@@ -42,16 +42,55 @@ th,td{padding:10px 7px;font-size:14px}th:first-child{width:33%;padding-left:10px
 }
 @media(max-width:365px){.controls{flex-wrap:wrap}.step button{width:34px}input{width:118px}.actions button{padding:0 6px}th,td{padding-inline:4px;font-size:13px}.unit{display:block}th:first-child{padding-left:7px}}
 </style>
+<link rel="stylesheet" href="farm-pop.css?v=20261219-1">
+<style>
+.trace-page{max-width:790px;padding-bottom:38px}
+.trace-page main{width:100%;padding:0}
+.trace-page .farm-bar{background:none;color:var(--ink)}
+.trace-page .pop-icon{--hue:#398531;--wash:#a0d44d}
+.trace-page a{border:1px solid var(--line)}
+.trace-page .controls{margin-bottom:12px}
+.trace-page .step{flex:1;min-width:0}
+.trace-page .step input{flex:1;min-width:0;color:#303d79;text-align:center;max-width:164px}
+.trace-page button,.trace-page input{border-color:#d7def4;color:#404f87;border-radius:12px}
+.trace-page :is(#today,.save){color:white;background:var(--brand);border:0}
+.trace-page .farm-hero{gap:8px}
+.trace-page .farm-hero h2{margin:0}
+.trace-page .farm-hero p{font-size:13px;color:#eaedff}
+.trace-page .sheet,.trace-page details{border-color:var(--line);border-radius:18px;box-shadow:0 4px 14px #1929580a}
+.trace-page .period{color:var(--soft)}
+.trace-page .period strong,.trace-page summary{color:#41479a}
+.trace-page th,.trace-page td{border-color:#eaf0fb}
+.trace-page thead th{background:#f6f8ff;color:#495c80}
+.trace-page tr>:nth-child(3){background:#eeefff;color:#433bab}
+.trace-page thead tr>:nth-child(3){background:#dfe3ff}
+.trace-page .group th{background:#e4f8f3;color:#086759;font-size:13px}
+.trace-page tbody+tbody .group th{background:#ffedda;color:#9b4715}
+.trace-page .group th::before{content:"";display:inline-block;height:9px;width:9px;border-radius:50%;background:#10b59d;margin-right:7px}
+.trace-page tbody+tbody .group th::before{background:#f79730}
+.trace-page .total>*{color:#1c355e}
+.trace-page :is(.age,.unit,footer){color:var(--soft)}
+.trace-page td.up{color:#1467d4}.trace-page td.down{color:#c23156}
+@media(max-width:440px){
+ .trace-page .age{display:block;font-size:11px}
+ .trace-page .farm-hero strong{font-size:26px}
+ .trace-page .farm-hero p{font-size:12px}
+ .trace-page .step input{width:105px;font-size:13px}
+ .trace-page .step button{width:34px}
+ .trace-page td{overflow-wrap:anywhere;padding-inline:4px}
+}
+</style>
 <script defer src="feed-weights.js?v=20261217"></script>
 <script defer src="trace-month.js?v=20261217d"></script>
 <script defer src="trace-source.js?v=20261217"></script>
-<script defer src="trace-app.js?v=20261217"></script>
+<script defer src="trace-app.js?v=20261219-pop"></script>
 </head>
-<body>
-<header><div>
-<div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM8 14l3 3 5-6"/></svg><div><p>성암농장</p><h1>이력제 신고</h1></div></div>
+<body class="farm-pop">
+<div class="farm-page trace-page">
+<header class="farm-bar">
+<h1><span class="pop-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 5h13l7 7v15H6Z" fill="#ffffff30"/><path d="M19 5v7h7M11 19l3 3 7-7"/></svg></span>성암농장 이력제 신고</h1>
 <a href="admin.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>앱 목록</a>
-</div></header>
+</header>
 <main>
 <div class="controls">
 <div class="step">
@@ -71,5 +110,6 @@ th,td{padding:10px 7px;font-size:14px}th:first-child{width:33%;padding-left:10px
 </details>
 <footer>신고 준비용 집계표입니다. 이력제 사이트로 자동 전송되지 않습니다.</footer>
 </main>
+</div>
 </body>
 </html>
