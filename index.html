@@ -186,6 +186,14 @@
             .gate-empty { background-color: #cbd5e1; }
             input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
             input[type="date"] { color: inherit; font-family: inherit; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px 8px; }
+            .farrow-col { width: 10rem; flex: none; }
+            input[type="date"]:is(.h-farrow, .n-farrow) {
+                box-sizing: border-box; padding-inline: 6px; text-align: left;
+                font-size: 13px; font-variant-numeric: tabular-nums;
+            }
+            :is(.h-farrow, .n-farrow)::-webkit-calendar-picker-indicator {
+                flex: none; margin-inline-start: 4px; padding: 2px;
+            }
         </style>
         <script src="ventilation.js?v=20261120-grower-age130"></script>
         <script src="ventilation-save-history.js?v=20261218-batch-history"></script>
@@ -1573,7 +1581,7 @@
                     <input type="number" class="h-parity w-12 ${numCls}" value="${parity}" placeholder="산차">
                     <input type="text" class="h-mating w-28 ${txtCls}" value="${utils.formatSowHistoryDate(matingDate)}" placeholder="YYYY/MM/DD" aria-label="생산 기록 종부일" onchange="${ocMating}">
                     <input type="text" class="h-exp w-28 ${txtCls}" value="${utils.formatSowHistoryDate(expDate)}" placeholder="YYYY/MM/DD" aria-label="생산 기록 예상일">
-                    <input type="date" class="h-farrow w-32 ${txtCls}" value="${utils.farrowInputDate(farrowDate)}" aria-label="생산 기록 분만일" onchange="${ocFarrow}">
+                    <input type="date" class="h-farrow farrow-col ${txtCls}" value="${utils.farrowInputDate(farrowDate)}" aria-label="생산 기록 분만일" onchange="${ocFarrow}">
                     <input type="text" class="h-weaning-date w-16 ${txtCls}" value="${weaningDate}" placeholder="MM/DD">
                     <input type="number" class="h-total w-12 ${numCls}" value="${total}" placeholder="산자수">
                     <input type="number" class="h-born w-12 ${numCls}" value="${born}" placeholder="포유">
@@ -1609,7 +1617,7 @@
                     <div class="w-10 ${wrp}"><input type="hidden" class="n-parity" value="${s.parity}"><span class="text-[12px] font-black text-slate-700">${s.parity}산</span></div>
                     <div class="w-14 ${wrp}"><input type="hidden" class="n-mating" value="${s.matingDate || ''}"><span class="text-[12px] font-bold text-slate-500">${matingFormatted}</span></div>
                     <div class="w-14 ${wrp}"><input type="hidden" class="n-exp" value="${expDate || ''}"><span class="text-[12px] font-bold text-slate-500">${expFormatted}</span></div>
-                    <div class="w-32 shrink-0 px-0.5"><input type="date" class="n-farrow ${inpTxt}" value="${farrowFormatted}" aria-label="분만일"></div>
+                    <div class="farrow-col px-0.5"><input type="date" class="n-farrow ${inpTxt}" value="${farrowFormatted}" aria-label="분만일"></div>
                     <div class="w-16 shrink-0 px-0.5"><input type="text" class="n-weaning-date ${inpTxt}" value="${weaningFormatted}" placeholder="MM/DD"></div>
                     <div class="w-12 shrink-0 px-0.5"><input type="number" class="n-total ${inpNum}" value="${weanTotalCount}" placeholder="산자"></div>
                     <div class="w-12 shrink-0 px-0.5"><input type="number" class="n-born ${inpNum}" value="${bornCount}" placeholder="포유"></div>
@@ -2081,7 +2089,7 @@
                             <div class="min-w-max">
                                 <div class="bg-slate-100/80 border-b border-slate-200 flex items-center gap-1.5 px-2 py-2 text-[10px] font-black text-slate-500 text-center sticky top-0 z-10 uppercase tracking-wider">
                                     <span class="w-8 shrink-0 flex justify-center"><input type="checkbox" id="n-select-all" onclick="window.toggleSelectAllNursing(this.checked)" class="w-4 h-4 rounded text-emerald-600 accent-emerald-600 cursor-pointer"></span>
-                                    <span class="w-14 shrink-0">번호</span><span class="w-10 shrink-0">산차</span><span class="w-14 shrink-0">종부일</span><span class="w-14 shrink-0">예상일</span><span class="w-32 shrink-0">분만일 (연/월/일)</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-14 shrink-0">이동</span><span class="w-14 shrink-0">이유</span><span class="w-12 shrink-0">저장</span>
+                                    <span class="w-14 shrink-0">번호</span><span class="w-10 shrink-0">산차</span><span class="w-14 shrink-0">종부일</span><span class="w-14 shrink-0">예상일</span><span class="farrow-col">분만일 (연/월/일)</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-14 shrink-0">이동</span><span class="w-14 shrink-0">이유</span><span class="w-12 shrink-0">저장</span>
                                 </div>
                                 <div class="bg-slate-50 flex flex-col divide-y divide-slate-100" oninput="window.updateNursingAverages(this, event.target)">${listHtml || '<div class="text-center py-10 text-slate-400 font-bold text-xs bg-white w-full border border-dashed border-slate-200 rounded-xl">해당 주차 20일령 도래 개체 없음</div>'}</div>
                             </div>
@@ -2459,7 +2467,7 @@
                                 <div class="overflow-x-auto w-full no-scrollbar border border-slate-150 rounded-xl relative">
                                     <div class="min-w-max">
                                         <div class="bg-slate-100/80 border-b border-slate-200 flex items-center gap-1.5 px-2 py-2 text-[10px] font-black text-slate-500 text-center sticky top-0 z-10 uppercase tracking-wider">
-                                            <span class="w-8 shrink-0 flex justify-center">선택</span><span class="w-14 shrink-0">번호</span><span class="w-10 shrink-0">산차</span><span class="w-14 shrink-0">종부일</span><span class="w-14 shrink-0">예상일</span><span class="w-32 shrink-0">분만일 (연/월/일)</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-14 shrink-0">이동</span><span class="w-14 shrink-0">이유</span><span class="w-12 shrink-0">저장</span>
+                                            <span class="w-8 shrink-0 flex justify-center">선택</span><span class="w-14 shrink-0">번호</span><span class="w-10 shrink-0">산차</span><span class="w-14 shrink-0">종부일</span><span class="w-14 shrink-0">예상일</span><span class="farrow-col">분만일 (연/월/일)</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-14 shrink-0">이동</span><span class="w-14 shrink-0">이유</span><span class="w-12 shrink-0">저장</span>
                                         </div>
                                         <div class="bg-slate-50/40 flex flex-col divide-y divide-slate-100">${rowsHtml}</div>
                                     </div>
@@ -2587,7 +2595,7 @@
                                 </div>
                                 <div class="overflow-x-auto w-full no-scrollbar border border-slate-200 rounded-lg">
                                     <div class="min-w-max">
-                                        <div class="bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 px-2 py-2 text-[10px] font-black text-slate-500 text-center"><span class="w-12 shrink-0">산차</span><span class="w-28 shrink-0">종부일 (연/월/일)</span><span class="w-28 shrink-0">예상일 (연/월/일)</span><span class="w-32 shrink-0">분만일 (연/월/일)</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-12 shrink-0">이동</span><span class="w-12 shrink-0">이유</span><span class="w-8 shrink-0"></span></div>
+                                        <div class="bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 px-2 py-2 text-[10px] font-black text-slate-500 text-center"><span class="w-12 shrink-0">산차</span><span class="w-28 shrink-0">종부일 (연/월/일)</span><span class="w-28 shrink-0">예상일 (연/월/일)</span><span class="farrow-col">분만일 (연/월/일)</span><span class="w-16 shrink-0">이유일</span><span class="w-12 shrink-0">산자수</span><span class="w-12 shrink-0">포유</span><span class="w-12 shrink-0">이동</span><span class="w-12 shrink-0">이유</span><span class="w-8 shrink-0"></span></div>
                                         <div id="sow-history-container" class="space-y-0 bg-slate-50"></div>
                                     </div>
                                 </div>

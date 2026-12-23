@@ -124,7 +124,11 @@
             <div class="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50 rounded-t-2xl">
                 <div>
                     <h3 class="text-lg font-bold text-slate-800" id="modal-batch-title">출하 상세 내역</h3>
-                    <p class="text-xs text-slate-500 mt-1">해당 일자의 개별 도축 및 등급 판정 데이터입니다.</p>
+                    <div id="modal-grade-counts" class="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold hidden">
+                        <span class="whitespace-nowrap rounded-lg bg-emerald-100 px-2 py-1 text-emerald-800">1+등급 <strong id="modal-grade-plus"></strong></span>
+                        <span class="whitespace-nowrap rounded-lg bg-indigo-100 px-2 py-1 text-indigo-800">1등급 <strong id="modal-grade-one"></strong></span>
+                        <span class="whitespace-nowrap text-slate-600">합계 <strong id="modal-grade-total"></strong></span>
+                    </div>
                 </div>
                 <button onclick="closeBatchDetails()" class="text-slate-400 hover:text-slate-600 transition-colors bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
@@ -1715,11 +1719,15 @@
         let totalBonus = 0;
         let totalPenalty = 0;
         let validCount = 0;
+        let gradePlus = 0, gradeOne = 0;
 
         // 상세 목록 렌더링
         if(batch.details && batch.details.length > 0) {
             batch.details.forEach((row, index) => {
                 validCount++;
+                const grade = String(row.grade ?? '').replace(/\s+/g, '').replace(/등급$/, '');
+                if (grade === '1+') gradePlus++;
+                else if (grade === '1') gradeOne++;
                 totalWeight += row.weight || 0;
                 totalFat += row.fat || 0;
 
@@ -1760,8 +1768,8 @@
                     <td class="p-3 font-semibold text-slate-700">${row.id}</td>
                     <td class="p-3 text-center text-slate-600 text-xs">${row.gender || '-'}</td>
                     <td class="p-3 text-center">
-                        <span class="px-2.5 py-1.5 rounded-lg text-[11px] font-black ${getGradeColorClass(row.grade)}">
-                            ${row.grade}
+                        <span class="px-2.5 py-1.5 rounded-lg text-[11px] font-black ${getGradeColorClass(grade)}">
+                            ${grade || '-'}
                         </span>
                     </td>
                     <td class="p-3 text-right font-black text-slate-700">${row.weight ? row.weight.toFixed(1) : '-'}</td>
@@ -1777,6 +1785,10 @@
         }
 
         // 요약 통계 업데이트
+        document.getElementById('modal-grade-counts').classList.toggle('hidden', validCount === 0);
+        document.getElementById('modal-grade-plus').textContent = `${gradePlus}두`;
+        document.getElementById('modal-grade-one').textContent = `${gradeOne}두`;
+        document.getElementById('modal-grade-total').textContent = `${gradePlus + gradeOne}두`;
         const avgWeight = validCount > 0 ? (totalWeight / validCount).toFixed(1) : 0;
         const avgFat = validCount > 0 ? (totalFat / validCount).toFixed(1) : 0;
         document.getElementById('modal-summary-live-weight').innerHTML = batch.liveWeight > 0 ? `${batch.liveWeight.toLocaleString()} kg` : `<span class="text-slate-400 font-medium text-sm">미입력</span>`;
@@ -2021,7 +2033,7 @@
                         position: 'bottom', 
                         title: { display: true, text: '도체중 (kg)', font: {weight: 'bold', family: 'Noto Sans KR'} },
                         min: 60, 
-                        max: 110,
+                        max: 120,
                         ticks: { stepSize: 10 }
                     },
                     y: { 

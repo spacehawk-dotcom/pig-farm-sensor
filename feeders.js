@@ -2,7 +2,8 @@
 (()=>{'use strict';
   const C=window.FeederCore,$=id=>document.getElementById(id),fmt=n=>new Intl.NumberFormat('ko-KR').format(n);
   const names={complete:'목표 달성',partial:'목표 미달',low:'확인 필요',missing:'미수신',empty:'빈 칸',stale:'수신 지연',unset:'목표 미설정'};
-  const state={sows:new Map(),sowStatus:'loading',rows:[],sessions:{},filter:'all',query:'',sort:'device',connection:'연결 확인 중',busy:false,generation:0};
+  const rooms=C.batches();
+  const state={sows:new Map(),sowStatus:'loading',rows:[],sessions:{},room:'all',filter:'all',query:'',sort:'device',connection:'연결 확인 중',busy:false,generation:0};
   const detail={deviceId:null,session:null,days:[],request:0,controller:null,loaded:false};
   const time=ms=>new Date(ms).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false,hour:'2-digit',minute:'2-digit'});
   const date=ms=>new Date(ms).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'});
@@ -24,9 +25,15 @@
     const sowStatus={loading:'사육 현황 연결 중',ready:'사육 현황 연동',cache:'연결 확인 중 · 저장된 정보 표시',error:'연결 실패 · 새로고침하여 다시 확인'}[state.sowStatus];
     $('sowSourceStatus').textContent='산차·예정일·분만일 · '+sowStatus;
     $('sowSourceStatus').classList.toggle('warning',state.sowStatus==='error'||state.sowStatus==='cache');
-    document.querySelectorAll('.filters button').forEach(b=>{b.classList.toggle('active',b.dataset.filter===state.filter);b.setAttribute('aria-pressed',String(b.dataset.filter===state.filter));});
+    document.querySelectorAll('.filters button').forEach(b=>{
+      const selected=b.dataset.room ? b.dataset.room===state.room : b.dataset.filter===state.filter;
+      b.classList.toggle('active',selected);
+      b.setAttribute('aria-pressed',String(selected));
+    });
     const map=new Map(state.rows.map(r=>[r.deviceId,r]));
-    let cards=Array.from({length:C.TOTAL},(_,i)=>({id:i+1,row:map.get(i+1)}));
+    const room=rooms.find(r=>String(r.id)===state.room);
+    const devices=room ? room.devices : rooms.flatMap(r=>r.devices);
+    let cards=devices.map(id=>({id,row:map.get(id)}));
     cards=cards.filter(({id,row})=>{
       const s=C.status(row);return (!state.query||String(id).includes(state.query)||(row?.sowId||'').includes(state.query))&&(state.filter==='all'||s===state.filter);
     });
@@ -35,7 +42,7 @@
       if(state.sort==='recent')return (b.row?.measuredAt||0)-(a.row?.measuredAt||0)||a.id-b.id;
       return a.id-b.id;
     });
-    $('resultsCount').textContent=`${cards.length}대 표시 · 전체 72대`;
+    $('resultsCount').textContent=`${cards.length}대 표시 · ${room ? room.id+'번 돈방' : '전체'} ${devices.length}대`;
     $('emptyResults').hidden=cards.length>0;
     const focusedDevice=document.activeElement?.closest?.('[data-device]')?.dataset.device;
     $('feederGrid').innerHTML=cards.map(({id,row:r})=>{
@@ -143,9 +150,10 @@
     detail.controller?.abort();detail.request++;detail.loaded=false;
     document.querySelector(`[data-device="${detail.deviceId}"]`)?.focus();
   });
+  document.querySelectorAll('[data-room]').forEach(b=>b.addEventListener('click',()=>{state.room=b.dataset.room;render();}));
   document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{state.filter=b.dataset.filter;render();}));
   $('search').addEventListener('input',e=>{state.query=e.target.value.trim();render();});$('sort').addEventListener('change',e=>{state.sort=e.target.value;render();});
-  $('clearFilters').onclick=()=>{state.filter='all';state.query='';$('search').value='';render();};
+  $('clearFilters').onclick=()=>{state.room='all';state.filter='all';state.query='';$('search').value='';render();};
   render();poll();setInterval(poll,15000);setInterval(render,30000);
   window.FeederSows.subscribe(({status,records})=>{
     state.sowStatus=status;if(records)state.sows=records;
