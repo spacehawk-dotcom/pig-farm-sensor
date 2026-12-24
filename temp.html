@@ -58,12 +58,11 @@
                     <span id="connection-status" class="text-[10px] sm:text-xs px-2 py-1 bg-yellow-100 text-yellow-700 rounded-full font-medium">연결 중...</span>
                 </div>
                 
-                <label class="block text-[10px] sm:text-xs text-slate-500 mb-1 font-medium">이유사/육성사 배치 선택</label>
+                <label class="block text-[10px] sm:text-xs text-slate-500 mb-1 font-medium">육성사 배치 선택</label>
                 <select id="batch-select" class="w-full text-xs sm:text-sm p-2 border border-slate-300 rounded focus:outline-none focus:border-blue-500 bg-white shadow-sm">
                     <option value="">데이터를 불러오는 중...</option>
                 </select>
                 <div class="flex justify-between items-center mt-2">
-                    <p id="db-log-weaning" class="text-[10px] text-blue-600">이유사 검색 대기중</p>
                     <p id="db-log-grower" class="text-[10px] text-green-600">육성사 검색 대기중</p>
                 </div>
             </div>
@@ -97,7 +96,7 @@
                 <div class="grid grid-cols-2 md:grid-cols-1 gap-3">
                     <div>
                         <label class="block text-[11px] sm:text-sm text-slate-600 mb-1 font-medium">돼지 일령 (일)</label>
-                        <input type="number" id="pig_age" value="30" min="1" max="250" class="w-full p-2 text-sm border border-slate-300 rounded focus:outline-none focus:border-blue-500 transition-colors shadow-sm">
+                        <input type="number" id="pig_age" value="30" min="1" max="400" class="w-full p-2 text-sm border border-slate-300 rounded focus:outline-none focus:border-blue-500 transition-colors shadow-sm">
                         <p id="age-source-hint" class="text-[9px] sm:text-[10px] text-slate-400 mt-1 h-3"></p>
                     </div>
                     <div>
@@ -124,10 +123,17 @@
                 <div class="glass-panel p-3 sm:p-5 rounded-xl border-t-4 border-t-blue-500 shadow-sm">
                     <div class="flex flex-wrap items-center gap-3 mb-2 sm:mb-3">
                         <h3 class="text-sm sm:text-lg font-bold text-slate-800 flex items-center gap-2">
-                            <span>☁️</span> 4단계 분할 제어 현재 적용 설정
+                            <span>☁️</span> 배치별 온도·환기 점검
                         </h3>
                     </div>
-                    <p class="text-[11px] sm:text-xs text-blue-800 bg-blue-50 border border-blue-100 rounded-lg p-3 mb-3 leading-relaxed"><strong>육성사 입식·평균일령 온도 보정</strong> · 입식 당일은 0일차<br>입식 당일~7일차: 기준온도 +2℃·적용계수 0.3 → 평균일령 80~99일: 기준온도 +1℃ → 평균일령 100~119일: 기준온도 적용 → 평균일령 120일부터: 기준온도 -1℃<br>입식 8일차 이후 평균일령 80일 미만: +2℃ 유지·기존 계수 적용. 입식 0~7일차 규칙을 우선 적용합니다.<br><span id="outdoor-daily-range" class="text-slate-500" role="status">외부온도 일교차 (오늘·한국시간): 기록을 불러오는 중입니다.</span></p>
+                    <div class="text-[11px] sm:text-xs text-blue-800 bg-blue-50 border border-blue-100 rounded-lg p-3 mb-3 leading-relaxed">
+                        <strong>근옥 자동 계산 기준</strong> · 입식 당일~7일차는 기준온도 +2℃, 환기 계수 0.3을 우선 적용합니다.<br>
+                        8일차부터 평균일령 80일 미만 +2℃ · 80~99일 +1℃ · 100~119일 기준온도 · 120일부터 −1℃<br>
+                        2그룹은 1그룹보다 1℃ 높습니다. 실외 5℃ 이하는 계수 0.3을 적용합니다. 5℃ 초과 시 근옥에 저장한 계수를 우선하고, 해제하면 배치 계수(기본 0.4)를 씁니다.<br>
+                        근옥은 매일 09시와 23시에 자동 적용합니다. 이 표는 현재 조건의 예상값입니다.<br>
+                        <span id="coefficient-status" role="status">근옥 저장 계수 확인 중</span><br>
+                        <span id="outdoor-daily-range" class="text-slate-500" role="status"></span>
+                    </div>
                     
                     <div class="overflow-x-auto rounded-lg border border-slate-200 shadow-sm relative">
                         <table class="w-full text-center border-collapse min-w-[800px]">
@@ -152,64 +158,17 @@
                 </div>
             </div>
 
-            <!-- 상세 분석 결과 컨테이너 -->
+            <p id="review-hold" role="status" class="hidden text-sm text-amber-900 bg-amber-50 p-3 rounded-xl"></p>
             <div id="results_container" class="hidden flex-col gap-4 sm:gap-6 max-w-6xl mx-auto w-full">
                 
                 <div class="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-200 pb-3 sm:pb-4 gap-3 sm:gap-4">
-                    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-                        <h2 class="text-lg sm:text-2xl font-bold text-slate-800">📊 그룹별 최적 권장 설정 (조건별 자동)</h2>
                         <span id="result-batch-name" class="px-2.5 py-1 bg-blue-100 text-blue-800 rounded-lg text-sm font-bold"></span>
-                        <span class="px-2 py-0.5 sm:px-3 sm:py-1 bg-green-100 text-green-700 rounded-full text-[10px] sm:text-sm font-semibold shadow-sm">분석 완료</span>
-                    </div>
                     <div id="action_buttons" class="flex gap-2">
                         <button id="btn_pdf" class="flex-1 md:flex-none justify-center flex items-center gap-1.5 px-3 py-2 sm:py-1.5 bg-slate-800 text-white rounded-lg text-xs sm:text-sm font-bold hover:bg-slate-700 transition-colors shadow-sm">
                             <span class="text-base sm:text-lg">📄</span> PDF 다운로드
                         </button>
                     </div>
                 </div>
-
-                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm">
-                    <div class="flex flex-wrap items-center gap-3">
-                        <label>계절별 환기 계수 <select id="ventilation-season" class="border rounded p-2 bg-white"><option value="0.4">농장 기준 (0.4)</option><option value="0.2">동절기 (0.2)</option><option value="0.5">환절기 (0.5)</option><option value="1">하절기 (1.0)</option><option value="custom">직접 입력</option></select></label>
-                        <label>적용 계수 <input id="ventilation-coefficient" type="number" min="0.01" max="10" step="0.01" value="0.4" required class="w-20 border rounded p-2 text-right bg-white"></label>
-                    </div>
-                    <p id="coefficient-policy-hint" class="text-xs text-slate-500 mt-2">농장 기본 계수 0.4 · 육성사 입식 0~7일차는 0.3 자동 적용, 8일차부터 기존 계수 적용. 추천값은 기존 최소 환기 입력값을 바꾸지 않습니다.</p>
-                </div>
-                <div class="overflow-x-auto"><div id="group-settings-editor" class="grid grid-cols-4 gap-2.5 min-w-[760px]">
-<div id="group1_panel" class="bg-blue-50/50 p-2.5 rounded-xl border border-blue-100 flex flex-col"><h3 class="text-xs font-bold text-blue-800 mb-2">1그룹 (500휀 2대 상시)</h3>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">온도<span class="flex items-center gap-1"><input id="ui_base_t_1" aria-label="1그룹 온도" type="number" min="5" max="40" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">℃</span></label>
-<p id="recommended_min_1" class="text-xs font-semibold text-blue-700 mb-1" aria-live="polite">추천 환기량: --</p>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">최소 환기<span class="flex items-center gap-1"><input id="ui_min_1" aria-label="1그룹 최소 환기" type="number" min="0" max="100" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">%</span></label>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">편차<span class="flex items-center gap-1"><input id="ui_p_1" aria-label="1그룹 편차" type="number" min="1" max="20" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">℃</span></label>
-</div>
-<div id="group2_panel" class="bg-teal-50/50 p-2.5 rounded-xl border border-teal-100 flex flex-col"><h3 class="text-xs font-bold text-teal-800 mb-2">2그룹 (500휀 3대 완충)</h3>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">온도<span class="flex items-center gap-1"><input id="ui_base_t_2" aria-label="2그룹 온도" type="number" min="5" max="40" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">℃</span></label>
-<p id="recommended_min_2" class="text-xs font-semibold text-blue-700 mb-1" aria-live="polite">추천 환기량: --</p>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">최소 환기<span class="flex items-center gap-1"><input id="ui_min_2" aria-label="2그룹 최소 환기" type="number" min="0" max="100" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">%</span></label>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">편차<span class="flex items-center gap-1"><input id="ui_p_2" aria-label="2그룹 편차" type="number" min="1" max="20" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">℃</span></label>
-</div>
-<div id="group3_panel" class="bg-orange-50/50 p-2.5 rounded-xl border border-orange-100 flex flex-col"><h3 class="text-xs font-bold text-orange-800 mb-2">3그룹 (800휀 2대 1차)</h3>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">온도<span class="flex items-center gap-1"><input id="ui_base_t_3" aria-label="3그룹 온도" type="number" min="5" max="40" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">℃</span></label>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">최소 환기<span class="flex items-center gap-1"><input id="ui_min_3" aria-label="3그룹 최소 환기" type="number" min="0" max="100" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">%</span></label>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">편차<span class="flex items-center gap-1"><input id="ui_p_3" aria-label="3그룹 편차" type="number" min="1" max="20" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">℃</span></label>
-</div>
-<div id="group4_panel" class="bg-rose-50/50 p-2.5 rounded-xl border border-rose-100 flex flex-col"><h3 class="text-xs font-bold text-rose-800 mb-2">4그룹 (800휀 2대 극한)</h3>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">온도<span class="flex items-center gap-1"><input id="ui_base_t_4" aria-label="4그룹 온도" type="number" min="5" max="40" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">℃</span></label>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">최대 환기<span class="flex items-center gap-1"><input id="ui_max_4" aria-label="4그룹 최대 환기" type="number" min="0" max="100" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">%</span></label>
-<label class="flex justify-between items-center gap-1 bg-white rounded border border-slate-200 px-2 py-1.5 mb-1 text-xs text-slate-600">편차<span class="flex items-center gap-1"><input id="ui_p_4" aria-label="4그룹 편차" type="number" min="1" max="20" step="1" required class="w-14 border rounded px-1 py-0.5 text-right text-sm font-bold text-slate-800">℃</span></label>
-</div>
-</div></div>
-<div class="flex flex-wrap items-center gap-3"><button id="save-group-settings" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg px-6 py-2 disabled:opacity-50">입력</button><p id="group-save-status" role="status" class="text-sm text-slate-600">입력 버튼을 누르면 설정·환기 계수와 배치 정보가 시뮬레이터 기록에 함께 누적 저장됩니다.</p></div>
-                <details id="minimum-ventilation-details" class="bg-blue-50/50 p-3 sm:p-4 rounded-xl border border-blue-100 shadow-sm mt-2">
-                    <summary class="text-xs sm:text-sm font-bold text-blue-800 cursor-pointer select-none rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">배치별 최소 환기량 확인</summary>
-                    <div class="grid grid-cols-2 gap-3 text-xs sm:text-sm mt-3">
-                        <p>최소 환기 요구량<br><strong id="res_min_required">--</strong> m³/h</p>
-                        <p>적용 최소 예상 풍량<br><strong id="res_min_supplied">--</strong> m³/h</p>
-                    </div>
-                    <p id="res_min_status" class="text-xs text-slate-700 mt-3"></p>
-                    <p class="text-xs text-slate-500 mt-2">요구량 = 체중(kg) × 두수 × 적용 계수(<span id="res_ventilation_coefficient">0.4</span>)와 돈사 체적(m³) × 1.5 중 큰 값. 최소 가동률은 요구량 ÷ 사용 그룹의 팬 정격 풍량 합계 × 100을 1%p 단위로 올림하여 계산합니다(최대 100%). 풍량은 제원에 비례한 추정값입니다.</p>
-                </details>
-
 <section id="history-charts"><p id="history-chart-status" class="text-xs text-slate-500 mb-3" role="status"></p>        <!-- 차트 영역 -->
         <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 flex flex-col gap-4">
             <!-- [상단] 온도 차트 -->
@@ -227,7 +186,7 @@
 
         <section class="bg-white p-4 rounded-xl border mb-6">
             <h2 class="text-sm font-bold text-slate-600 mb-3">팬 풍량 기준 추정 환기량 (m³/h)</h2>
-            <p class="text-xs text-slate-500 mb-3">최소 요구량과 고온기 최대 요구량은 설계 비교 기준입니다. 고온기 요구량을 모든 시간에 충족해야 한다는 뜻은 아닙니다.</p>
+            <p class="text-xs text-slate-500 mb-3">최소 요구량은 현재 적용 계수와 돈사 체적을 반영합니다. 고온기 요구량을 모든 시간에 충족해야 한다는 뜻은 아닙니다.</p>
             <div class="h-[240px]"><canvas id="flowChart"></canvas></div>
         </section>
 </section>
@@ -266,7 +225,7 @@
                 <details id="ventilation_references" aria-labelledby="ventilation_references_title" class="bg-slate-50 p-4 sm:p-5 rounded-xl border border-slate-200 mt-2">
                     <summary id="ventilation_references_title" class="text-sm sm:text-base font-bold text-slate-800 cursor-pointer select-none rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">📚환기량 및 설정치 산출 근거 (참고 자료)</summary>
                     <ul class="mt-3 text-xs sm:text-sm text-slate-600 space-y-3 list-disc pl-5 leading-relaxed">
-                        <li><strong class="text-slate-700">최소/최대 환기 요구량:</strong> 농촌진흥청 국립축산과학원 양돈 사양관리 지침 및 국제 축산환기 표준(MWPS, Midwest Plan Service)의 '생체중 대비 필요 환기량 공식'을 준용하여 돼지의 일령과 체중에 맞게 산출하였습니다.</li>
+                        <li><strong class="text-slate-700">근옥 최소 환기 요구량</strong>은 ‘평균 체중 × 두수 × 적용계수’와 ‘돈사 체적 × 시간당 1.5회’ 중 큰 값입니다. 1·2그룹을 함께 사용하는 데 필요한 가동률을 올림한 값이 10% 이하면 2그룹은 정지하고 1그룹만으로 다시 계산합니다.</li>
                         <li><strong class="text-slate-700">가동 휀 제원(풍량):</strong> 첨부된 근옥 휀 제원을 적용했습니다. 500Ø 4P (0.5HP, 1,700RPM)는 1대당 최대 <span id="spec_fan500_cmh"></span> m³/h, 800Ø 8P (1HP, 820RPM)는 1대당 최대 <span id="spec_fan800_cmh"></span> m³/h를 계산 기준으로 사용합니다. 500Ø 6P와 650Ø 모델은 제외했습니다.</li>
                         <li><strong class="text-slate-700">800Ø 풍량 적용 기준:</strong> 제원 이미지의 최대 CMH 표기는 71,975로 읽혀 같은 행의 10,574 CFM과 일치하지 않습니다. 확인 전까지 <strong>10,574 CFM × 1.69901082 ≈ 17,965 m³/h</strong>를 적용합니다.</li>
                         <li><strong class="text-slate-700">그룹별 최대 풍량:</strong> <span id="spec_group_capacities"></span> (각 그룹 100% 가동 기준이며, 4그룹의 최대 가동률 제한 적용 전 수치입니다.)</li>
@@ -281,7 +240,7 @@
             <div id="empty_state" class="flex flex-col items-center justify-center h-full text-center text-slate-400 mt-10 sm:mt-20">
                 <div class="text-4xl sm:text-6xl mb-4 sm:mb-6 opacity-50 bg-slate-100 w-16 h-16 sm:w-24 sm:h-24 rounded-full flex items-center justify-center mx-auto">📋</div>
                 <h2 class="text-lg sm:text-xl font-medium text-slate-700 mb-2">분석 대기 중</h2>
-                <p class="text-xs sm:text-sm max-w-md text-slate-500 px-4">상단의 <strong>'클라우드 전체 배치 요약'</strong> 표에서<br>원하는 배치의 행을 클릭하면 하단에 4단계 상세 분석 결과가 표시됩니다.</p>
+                <p class="text-xs sm:text-sm max-w-md text-slate-500 px-4">상단의 <strong>배치별 온도·환기 점검</strong> 표에서<br>원하는 배치의 행을 클릭하면 하단에 4단계 상세 분석 결과가 표시됩니다.</p>
             </div>
         </div>
     </div>
@@ -303,12 +262,11 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js/dist/chart.umd.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script src="simulation-core.js?v=20261003-weight-cap110"></script>
-    <script src="ventilation.js?v=20261209-grower-age80-100-120"></script>
-    <script src="ventilation-setting-record.js?v=20261027-pen-weighted-age"></script>
+    <script src="ventilation.js?v=20261224-kunok-coefficients"></script>
     <script type="module">
-        import { createHistoryCharts } from "./ventilation-history-charts.js";
+        import { createHistoryCharts } from "./ventilation-history-charts.js?v=20261224-kunok-review";
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getFirestore, collection, onSnapshot, doc, updateDoc, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, collection, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
         import { getDatabase, ref, query, limitToLast, orderByKey, startAt, endAt, onValue } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
         import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
@@ -332,15 +290,13 @@
         ].map((flow, index) => `${index + 1}그룹 ${flow.toLocaleString('ko-KR')} m³/h`).join(', ');
 
         let app, db, rtdb, auth;
+        let kunokCoefficients = null;
         let fetchedBatches = {}; 
-        let sensorDataMap = {}; 
-        let sensorHistoryMap = {};
+        let sensorDataMap = {};
         let outdoorTimedHistory = []; 
         let dailySensorHistoryMap = {};
         let currentSelectedBatchId = null;
-        let editorDirty = false;
-        let coefficientDirty = false;
-        let editorSaving = false;
+        let outdoorMeasurement = null;
         const historyCharts=createHistoryCharts();
         let chartRaw=[],chartRange=null,chartUnsubscribe=null,chartContext=null,chartRequest=0,chartFailed=false;
         function renderHistoryCharts() {
@@ -391,6 +347,13 @@
         }
 
         function startFarmDataSync() {
+            onSnapshot(doc(db, 'farms/sungamfarm/kunok_review/coefficients'), snapshot => {
+                kunokCoefficients = snapshot.data() ?? null;
+                refreshAutomaticSettings();
+            }, () => {
+                kunokCoefficients = null;
+                refreshAutomaticSettings();
+            });
             const selectEl = document.getElementById('batch-select');
             let growerCount = 0;
 
@@ -414,7 +377,7 @@
                         selectEl.appendChild(optgroup);
                     }
                     const opt = document.createElement('option');
-                    opt.value = key; opt.textContent = `[${b.name}] ${b.count}두 | 약 ${b.age}일령`;
+                    opt.value = key; opt.textContent = `[${b.name}] ${b.count}두 | ${b.age == null ? '일령 확인 필요' : b.age + '일령'}`;
                     optgroup.appendChild(opt);
                 });
             };
@@ -426,9 +389,10 @@
                 if (status === 'empty' || count <= 0) { delete fetchedBatches[`${type}_${doc.id}`]; return false; }
                 let name = data.name || data.batchName || data.roomName || (`${data.id}번 배치`);
                 const batchNumStr = name.replace(/[^0-9]/g, '');
-                if (type === '육성사' && batchNumStr === '8') { delete fetchedBatches[`${type}_${doc.id}`]; return false; }
+                if (type === '육성사' && (batchNumStr === '8' || !/^batch_[1-7]$/.test(doc.id))) { delete fetchedBatches[`${type}_${doc.id}`]; return false; }
                 
-                const { age, sourceMsg, diffDays, stockDiffDays } = calculatePigAge(data, type);
+                const {age, stockDiffDays} = window.FarmVentilation.kunokReview(data, doc.id, outdoorMeasurement);
+                const {sourceMsg, diffDays} = calculatePigAge(data, type);
                 fetchedBatches[`${type}_${doc.id}`] = { type, id: doc.id, name, count, age, sourceMsg, diffDays, stockDiffDays, sourceData: data };
                 
                 return true;
@@ -444,10 +408,7 @@
                     document.getElementById('batch-select').value = currentSelectedBatchId;
                     document.getElementById('batch-select').dispatchEvent(new Event('change'));
                 } else if (currentSelectedBatchId) {
-                    currentSelectedBatchId = null; editorDirty = false; coefficientDirty = false;
-                    document.getElementById('results_container').classList.add('hidden');
-                    document.getElementById('results_container').classList.remove('flex');
-                    document.getElementById('empty_state').classList.remove('hidden');
+                    clearAnalysis();
                 }
                 refreshAutomaticSettings();
             });
@@ -525,17 +486,21 @@
             startDailyTemperatureSync();
             const historyRef = query(ref(rtdb, 'history_logs'), limitToLast(4320));
             onValue(historyRef, (snapshot) => {
-                sensorDataMap = {}; sensorHistoryMap = {}; outdoorTimedHistory = []; 
+                sensorDataMap = {}; outdoorTimedHistory = []; outdoorMeasurement = null;
                 if (snapshot.exists()) {
                     snapshot.forEach(childSnapshot => {
                         const data = childSnapshot.val();
+                        // The HA export uses Unix milliseconds for each measurement. Never use a 48-hour high/low as current weather.
+                        if (Object.hasOwn(data, '외부온도')) {
+                            const value = data['외부온도']?.temp;
+                            outdoorMeasurement = {time: Number(childSnapshot.key), temp:
+                                (typeof value === 'number' || typeof value === 'string') && String(value).trim() ? Number(value) : null};
+                        }
                         for (const [sensorKey, sensorData] of Object.entries(data)) {
                             if (sensorData && sensorData.temp !== undefined) {
                                 const tempNum = Number(sensorData.temp);
                                 if (sensorData.temp !== null && String(sensorData.temp).trim() !== "" && Number.isFinite(tempNum)) {
                                     sensorDataMap[sensorKey] = { temp: tempNum.toFixed(1), time: sensorData.timestamp || new Date().toLocaleTimeString() };
-                                    if (!sensorHistoryMap[sensorKey]) sensorHistoryMap[sensorKey] = [];
-                                    sensorHistoryMap[sensorKey].push(tempNum);
                                     if (sensorKey === '외부온도' && Number.isFinite(Number(childSnapshot.key))) {
                                         outdoorTimedHistory.push({ time: Number(childSnapshot.key), temp: tempNum });
                                     }
@@ -544,11 +509,9 @@
                         }
                     });
                 }
-                if (sensorDataMap['외부온도']) {
-                    const outsideTempEl = document.getElementById('outside-temp-badge');
-                    outsideTempEl.textContent = `외기: ${sensorDataMap['외부온도'].temp}℃`;
-                    outsideTempEl.classList.remove('hidden'); outsideTempEl.classList.add('inline-block');
-                }
+                refreshAutomaticSettings();
+            }, () => {
+                outdoorMeasurement = null;
                 refreshAutomaticSettings();
             });
         }
@@ -556,12 +519,26 @@
         function getRecentOutdoorTemperatures(now = Date.now()) {
             return window.FarmVentilation.recentOutdoorTemperatures(outdoorTimedHistory, now);
         }
-
+        function reviewBatch(batch, now = Date.now()) {
+            return window.FarmVentilation.syncedKunokReview(batch.sourceData, batch.id, outdoorMeasurement, kunokCoefficients, now);
+        }
         function refreshAutomaticSettings() {
+            const synced = window.FarmVentilation.freshCoefficients(kunokCoefficients);
+            const status = document.getElementById('coefficient-status');
+            status.textContent = synced
+                ? '근옥 계수 동기화 · ' + new Date(kunokCoefficients.syncedAt).toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul'})
+                : '근옥 계수 수신 대기 · 입식 초기와 실외 5℃ 이하 보정은 유지됩니다.';
+            status.classList.toggle('text-amber-800', !synced);
+            const badge = document.getElementById('outside-temp-badge');
+            const air = window.FarmVentilation.freshOutdoor(outdoorMeasurement);
+            badge.textContent = air === null ? '실외온도 수신 대기' : `실외 ${air}℃`;
+            badge.classList.remove('hidden');
             let selectedDatesChanged = false;
             for (const [key, batch] of Object.entries(fetchedBatches)) {
-                const dates = {...calculatePigAge(batch.sourceData, batch.type), count:calculateBatchCount(batch.sourceData)};
-                if (key === currentSelectedBatchId && (dates.age !== batch.age || dates.stockDiffDays !== batch.stockDiffDays)) selectedDatesChanged = true;
+                const timing = calculatePigAge(batch.sourceData, batch.type);
+                const review = reviewBatch(batch);
+                const dates = {...timing, age:review.age ?? null, stockDiffDays:review.stockDiffDays ?? null, count:calculateBatchCount(batch.sourceData)};
+                if (key === currentSelectedBatchId && (dates.age !== batch.age || dates.stockDiffDays !== batch.stockDiffDays || dates.count !== batch.count)) selectedDatesChanged = true;
                 Object.assign(batch, dates);
             }
             renderAllBatchesSummary();
@@ -597,7 +574,8 @@
 
             sortedKeys.forEach(key => {
                 const batch = fetchedBatches[key];
-                const weight = calculateWeight(batch.age);
+                const review = reviewBatch(batch);
+                const weight = review.age == null ? null : calculateWeight(review.age);
                 const numMatch = batch.name.match(/\d+/) || batch.id.match(/\d+/);
                 const batchNum = numMatch ? numMatch[0] : '';
                 const prefix = (batch.type === '이유사') ? '이유' : '육성';
@@ -608,14 +586,6 @@
 
                 if (sensorDataMap[exactSensorKey]) curTempStr = sensorDataMap[exactSensorKey].temp + '℃';
 
-                let historyStats = null;
-                const histArr = sensorHistoryMap[exactSensorKey];
-                if (histArr && histArr.length > 0) {
-                    const max = Math.max(...histArr); const min = Math.min(...histArr);
-                    const sum = histArr.reduce((a, b) => a + b, 0);
-                    historyStats = { avg: sum / histArr.length, max, min, count: histArr.length };
-                    
-                }
 
                 const dailyStats = getDailyTemperatureStats(dailySensorHistoryMap[exactSensorKey]);
                 const rangeHint = '한국시간 오늘 00:00부터 현재까지 기록된 최고 온도 − 최저 온도';
@@ -637,7 +607,15 @@
                     tempWarningHtml += `<br><span class="text-[9px] sm:text-[10px] text-slate-500 inline-block mt-0.5">최저 ${dailyStats.min.toFixed(1)}℃ / 최고 ${dailyStats.max.toFixed(1)}℃</span>`;
                 }
 
-                const opt = calculateOptimalSettings(batch.age, weight, batch.count, historyStats, batch.type, batch.stockDiffDays, outTempHist, batch.sourceData.ventilationOverrides);
+                if (review.hold) {
+                    html += `<tr class="border-b text-xs text-slate-700">
+                        <td class="sticky-col p-2 font-bold">${prefix} ${batchNum}배치</td>
+                        <td>${review.age ?? '—'}</td><td>${review.age ? weight : '—'}</td><td>${batch.count}두</td>
+                        <td class="p-2">${curTempStr}${tempWarningHtml}</td>
+                        <td colspan="4" class="bg-amber-50 p-3 text-amber-900">계산 보류 · ${review.hold}</td></tr>`;
+                    return;
+                }
+                const opt = calculateOptimalSettings(review.age, weight, review.count, null, batch.type, review.stockDiffDays, outTempHist, review.overrides, true);
                 function airflowRow(group) {
                     const airflow = window.FarmVentilation.minimumAirflowDisplay(opt, group, {recommendedOnly: true});
                     return `<div class="mb-1"><span class="text-slate-600">${airflow.label}</span><br><strong>${airflow.value}</strong></div>`;
@@ -671,6 +649,7 @@
                         <td class="p-1.5 sm:p-2 border-r border-slate-100 font-bold text-slate-700 text-[10px] sm:text-xs group-hover:text-blue-600 transition-colors align-middle leading-tight whitespace-nowrap sticky-col">
                             ${batch.type}<br>${batch.name}
                             ${batch.type === '육성사' && Number.isFinite(batch.stockDiffDays) ? `<br><span class="text-[9px] text-blue-500 font-bold">(입식 ${batch.stockDiffDays}일차)</span>` : ''}
+                            <br><span class="text-xs text-slate-600">계수 ${opt.coefficient}</span>
                         </td>
                         <td class="p-1.5 sm:p-2 border-r border-slate-100 text-slate-600 text-[10px] sm:text-xs align-middle whitespace-nowrap">${batch.age}일</td>
                         <td class="p-1.5 sm:p-2 border-r border-slate-100 text-slate-600 text-[10px] sm:text-xs align-middle whitespace-nowrap">${weight}kg</td>
@@ -726,99 +705,46 @@
             }
         }
 
+        function clearAnalysis(hold = '') {
+            if (!hold) currentSelectedBatchId = null;
+            chartContext = null;
+            if (chartUnsubscribe) chartUnsubscribe();
+            chartUnsubscribe = null; chartRange = null; chartRequest++;
+            document.getElementById('base_temp_input').value = '';
+            document.getElementById('temp-source-hint').textContent = hold || '배치를 선택하세요.';
+            const notice = document.getElementById('review-hold');
+            notice.textContent = hold ? '계산 보류 · ' + hold : '';
+            notice.classList.toggle('hidden', !hold);
+            document.getElementById('results_container').classList.add('hidden');
+            document.getElementById('results_container').classList.remove('flex');
+            document.getElementById('empty_state').classList.toggle('hidden', !!hold);
+        }
         document.getElementById('batch-select').addEventListener('change', (e) => {
-            if (currentSelectedBatchId !== e.target.value) { editorDirty = false; coefficientDirty = false; document.getElementById('group-save-status').textContent = '수정 후 입력 버튼을 누르면 저장됩니다.'; }
             currentSelectedBatchId = e.target.value;
             const batch = fetchedBatches[currentSelectedBatchId];
-            if (!batch) return;
-            document.getElementById('pig_age').value = batch.age;
+            if (!batch) {
+                document.getElementById('sensor-display-card').classList.add('hidden');
+                return clearAnalysis();
+            }
+            const review = reviewBatch(batch);
+            document.getElementById('pig_age').value = review.age ?? '';
             document.getElementById('pig_count').value = batch.count;
-            document.getElementById('avg_weight').value = calculateWeight(batch.age);
+            document.getElementById('avg_weight').value = review.age ? calculateWeight(review.age) : '';
             
-            let stockHint = batch.type === '육성사' && batch.stockDiffDays !== null ? ` <span class="text-blue-600 font-bold ml-1">(육성사 입식 ${batch.stockDiffDays === 0 ? '오늘' : batch.stockDiffDays + '일차'})</span>` : '';
-            document.getElementById('age-source-hint').innerHTML = `* ${batch.sourceMsg}${stockHint}`;
+            const stockHint = review.stockDiffDays == null ? '' : ` · 입식 ${review.stockDiffDays}일차`;
+            document.getElementById('age-source-hint').textContent = review.age ? batch.sourceMsg + stockHint : review.hold;
             
             updateSensorUI(currentSelectedBatchId);
             document.getElementById('btn_analyze').click();
         });
 
+        document.getElementById('pig_age').addEventListener('input', e => {
+            document.getElementById('avg_weight').value = e.target.value ? calculateWeight(Number(e.target.value)) : '';
+        });
         ['pig_age', 'pig_count', 'avg_weight'].forEach(id => {
             document.getElementById(id).addEventListener('input', () => {
                 if (currentSelectedBatchId) document.getElementById('btn_analyze').click();
             });
-        });
-
-        document.getElementById('group-settings-editor').addEventListener('input', () => {
-            editorDirty=true;
-            document.getElementById('group-save-status').textContent='수정 중 · 입력 버튼을 눌러야 저장됩니다.';
-        });
-        function coefficientChanged() {
-            coefficientDirty=true;
-            // Keep the existing group inputs intact while previewing the new recommendation.
-            editorDirty=true;
-            document.getElementById('group-save-status').textContent='환기 계수 수정 중 · 입력 버튼을 눌러야 저장됩니다.';
-            const input=document.getElementById('ventilation-coefficient');
-            if(input.checkValidity()) document.getElementById('btn_analyze').click();
-        }
-        document.getElementById('ventilation-season').addEventListener('change', e => {
-            if(e.target.value !== 'custom') document.getElementById('ventilation-coefficient').value=e.target.value;
-            coefficientChanged();
-        });
-        document.getElementById('ventilation-coefficient').addEventListener('input', () => {
-            document.getElementById('ventilation-season').value='custom';
-            coefficientChanged();
-        });
-        document.getElementById('save-group-settings').addEventListener('click', async () => {
-            if(editorSaving || !currentSelectedBatchId)return;
-            const key=currentSelectedBatchId, batch=fetchedBatches[key];
-            if(!batch)return;
-            const status=document.getElementById('group-save-status'), updates={};
-            for(const [index,group] of ['f500_1','f500_2','f800_1','f800_2'].entries()) {
-                if(batch.type==='이유사' && index>0)continue;
-                const n=index+1;
-                for(const [field,id] of [['t',`ui_base_t_${n}`],['diff',`ui_p_${n}`],[n===4?'max':'min',n===4?'ui_max_4':`ui_min_${n}`]]) {
-                    const input=document.getElementById(id),value=Number(input.value);
-                    if(!input.checkValidity() || !Number.isInteger(value)) { input.reportValidity(); status.textContent='입력 범위에 맞는 정수를 입력하세요.'; return; }
-                    updates[`ventilationOverrides.${group}.${field}`]=value;
-                }
-            }
-            const coefficientInput=document.getElementById('ventilation-coefficient');
-            if(!coefficientInput.checkValidity()) { coefficientInput.reportValidity(); status.textContent='환기 계수는 0.01~10 범위로 입력하세요.'; return; }
-            const initialStocking=window.FarmVentilation.growerAdjustment(batch.age,batch.type,batch.stockDiffDays).initialStocking;
-            // 0.3을 영구 저장하면 8일차 이후에도 기존 계수로 돌아가지 못하므로 제외한다.
-            if(!initialStocking) updates['ventilationOverrides.coefficient']=Number(coefficientInput.value);
-            const recordRef=doc(collection(db,'farms/sungamfarm/ventilation_records'));
-            const savedTime=Date.now();
-            editorSaving=true;
-            document.querySelectorAll('#group-settings-editor input, #ventilation-coefficient, #ventilation-season').forEach(input=>input.disabled=true);
-            const button=document.getElementById('save-group-settings');button.disabled=true;
-            status.textContent=`${batch.name} 저장 중…`;
-            try {
-                const batchRef=doc(db,`farms/sungamfarm/${batch.type==='이유사'?'weaning':'grower'}`,batch.id);
-                await runTransaction(db, async tx => {
-                    const snapshot=await tx.get(batchRef);
-                    if(!snapshot.exists())throw Error('배치가 삭제되었습니다.');
-                    const data=snapshot.data();
-                    const context=data.ventilationContext || '';
-                    const record=window.VentilationSettingRecord.build({id:recordRef.id,batchId:batch.id,type:batch.type,data,updates,context,now:savedTime,outdoor:getRecentOutdoorTemperatures()},window.FarmVentilation);
-                    tx.update(batchRef,{...updates,ventilationOverridesUpdatedAt:serverTimestamp()});
-                    tx.set(recordRef,{...record,savedAt:serverTimestamp()});
-                });
-                if(currentSelectedBatchId===key) {
-                    editorDirty=false; coefficientDirty=false;
-                    document.getElementById('btn_analyze').click();
-                    status.textContent=`${batch.name} 설정 및 기록 저장 완료 · 시뮬레이터에 자동 누적됩니다.`;
-                }
-                renderAllBatchesSummary();
-            } catch(error) { status.textContent=`${batch.name} 저장 실패: ${error.message} · 다시 입력 버튼을 눌러주세요.`; }
-            finally {
-                editorSaving=false;button.disabled=false;
-                document.querySelectorAll('#group-settings-editor input').forEach(input=>input.disabled=false);
-                const selected=fetchedBatches[currentSelectedBatchId];
-                const locked=selected && window.FarmVentilation.growerAdjustment(selected.age,selected.type,selected.stockDiffDays).initialStocking;
-                document.getElementById('ventilation-coefficient').disabled=!!locked;
-                document.getElementById('ventilation-season').disabled=!!locked;
-            }
         });
 
         function getVentRate(temp, opt) {
@@ -834,7 +760,9 @@
             }
             
             const batch = fetchedBatches[currentSelectedBatchId];
-            const age = Number(document.getElementById('pig_age').value) || batch.age;
+            const review = reviewBatch(batch);
+            if (review.hold) return clearAnalysis(review.hold);
+            const age = Number(document.getElementById('pig_age').value) || review.age;
             const weight = Number(document.getElementById('avg_weight').value) || calculateWeight(age);
             const count = Number(document.getElementById('pig_count').value) || batch.count;
             
@@ -843,71 +771,22 @@
             const prefix = (batch.type === '이유사') ? '이유' : '육성';
             const exactSensorKey = `${prefix}_${batchNum}배치`;
             
-            let historyStats = null;
-            const histArr = sensorHistoryMap[exactSensorKey];
-            if (histArr && histArr.length > 0) {
-                const max = Math.max(...histArr); const min = Math.min(...histArr);
-                const sum = histArr.reduce((a, b) => a + b, 0);
-                historyStats = { avg: sum / histArr.length, max, min, count: histArr.length };
-            }
-
-            let outTempHist = getRecentOutdoorTemperatures();
-            
-            const savedCoefficient=window.FarmVentilation.ventilationCoefficient(batch.sourceData.ventilationOverrides?.coefficient);
-            const initialStocking=window.FarmVentilation.growerAdjustment(age,batch.type,batch.stockDiffDays).initialStocking;
-            if(initialStocking) coefficientDirty=false;
-            const displayedCoefficient=initialStocking ? 0.3 : savedCoefficient;
-            if(!coefficientDirty) {
-                document.getElementById('ventilation-coefficient').value=displayedCoefficient;
-                document.getElementById('ventilation-season').value=[0.4,0.2,0.5,1].includes(displayedCoefficient) ? String(displayedCoefficient) : 'custom';
-            }
-            document.getElementById('ventilation-coefficient').disabled=editorSaving || initialStocking;
-            document.getElementById('ventilation-season').disabled=editorSaving || initialStocking;
-            document.getElementById('coefficient-policy-hint').textContent=initialStocking
-                ? `입식 0~7일차: 계수 0.3 자동 적용 · 8일차부터 기존 계수 ${savedCoefficient} 적용. 추천값은 기존 최소 환기 입력값을 바꾸지 않습니다.`
-                : '계절별 계수를 직접 입력하고 배치별로 저장할 수 있습니다. 추천값은 기존 최소 환기 입력값을 바꾸지 않습니다.';
-            const coefficient=coefficientDirty ? Number(document.getElementById('ventilation-coefficient').value) : savedCoefficient;
-            const opt = calculateOptimalSettings(age, weight, count, historyStats, batch.type, batch.stockDiffDays, outTempHist, {...batch.sourceData.ventilationOverrides, coefficient});
-            
+            const opt = calculateOptimalSettings(age, weight, count, null, batch.type, review.stockDiffDays,
+                getRecentOutdoorTemperatures(), review.overrides, true);
+            document.getElementById('review-hold').classList.add('hidden');
             document.getElementById('empty_state').classList.add('hidden');
             document.getElementById('results_container').classList.remove('hidden');
             document.getElementById('results_container').classList.add('flex');
             
             document.getElementById('base_temp_input').value = opt.f500_1.t;
-            document.getElementById('temp-source-hint').textContent = `기본 ${BASE_TEMPERATURE}℃ → 현재 ${opt.f500_1.t}℃ (${opt.hasManualOverrides ? "수정값 반영" : "자동 계산"})`;
+            document.getElementById('temp-source-hint').textContent = `기본 ${BASE_TEMPERATURE}℃ · ${review.reason} · 계수 ${opt.coefficient}`;
             document.getElementById('result-batch-name').textContent = `${prefix} ${batchNum}배치`;
-            document.getElementById('res_ventilation_coefficient').textContent=opt.coefficient;
-            for(const [n,key] of [[1,'f500_1'],[2,'f500_2']]) {
-                const recommendation=opt.recommendedMinimum[key];
-                document.getElementById(`recommended_min_${n}`).textContent=recommendation.off
-                    ? '추천 환기량: OFF (1그룹만 사용)'
-                    : `추천 환기량: ${recommendation.cmh.toLocaleString('ko-KR',{maximumFractionDigits:1})} m³/h (${recommendation.rate}%)`;
-            }
-            if (!editorDirty) {
-                ['f500_1','f500_2','f800_1','f800_2'].forEach((group,index) => {
-                    const n=index+1;
-                    document.getElementById(`ui_base_t_${n}`).value=opt[group].t;
-                    document.getElementById(`ui_p_${n}`).value=opt[group].diff;
-                    document.getElementById(n===4?'ui_max_4':`ui_min_${n}`).value=opt[group][n===4?'max':'min'];
-                });
-            }
-            document.getElementById('res_min_required').textContent = opt.minRequiredCMH.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
-            document.getElementById('res_min_supplied').textContent = opt.minSuppliedCMH.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
-            document.getElementById('res_min_status').textContent = opt.minimumStatus;
-            document.getElementById('res_min_status').className = opt.minShortfallCMH > 0 ? 'text-xs text-rose-700 font-bold mt-3' : 'text-xs text-slate-700 mt-3';
-            const g2 = document.getElementById('group2_panel');
-            const g3 = document.getElementById('group3_panel');
-            const g4 = document.getElementById('group4_panel');
-            if (opt.roomType === '이유사') {
-                g2.style.display = 'none'; g3.style.display = 'none'; g4.style.display = 'none';
-            } else {
-                g2.style.display = 'flex'; g3.style.display = 'flex'; g4.style.display = 'flex';
-            }
-            
             let expHtml = opt.historyMsg || "";
             expHtml += `<li><strong>1그룹 (적용 ${opt.f500_1.t}℃)</strong>: 돈사 체적(${opt.volume.toFixed(0)}㎥)과 현재 돼지 체중을 고려해 야간에도 최소 <strong>${opt.f500_1.min}%</strong> 로 설정되어 있습니다. 실제 배기량은 별도 확인이 필요합니다. (온도 편차 ${opt.f500_1.diff}℃)</li>`;
             if (opt.roomType !== '이유사') {
-                expHtml += `<li><strong>2그룹 (적용 ${opt.f500_2.t}℃)</strong>: 500휀 3대를 최소 <strong>${opt.f500_2.min}%</strong>로 로 설정되어 있습니다. <strong>편차 ${opt.f500_2.diff}℃</strong>를 적용하여 가동률을 완만하게 높이고, 800휀 개입 전 온도 상승을 완충합니다.</li>`;
+                expHtml += opt.f500_2.max === 0
+                    ? '<li><strong>2그룹 OFF</strong> · 두 그룹의 계산 가동률이 10% 이하여서 1그룹만 사용합니다.</li>'
+                    : `<li><strong>2그룹 ${opt.f500_2.t}℃</strong> · 1그룹보다 1℃ 높게 설정하며 최소 가동률은 ${opt.f500_2.min}%, 편차는 ${opt.f500_2.diff}℃입니다.</li>`;
                 expHtml += `<li><strong>3그룹 (적용 ${opt.f800_1.t}℃)</strong>: 800휀 2대에 <strong>편차 ${opt.f800_1.diff}℃</strong>를 적용하여 급가속을 완화하고, 급격한 온도 하락과 반복적인 가동률 변동을 줄이도록 설정합니다.</li>`;
                 expHtml += `<li><strong>4그룹 (적용 ${opt.f800_2.t}℃)</strong>: 폭염 시 800휀 2대가 추가로 돕니다. 단, 지나친 샛바람 방지를 위해 최대 가동률을 <strong>${opt.f800_2.max}%</strong>로 제한합니다. (<strong>편차 ${opt.f800_2.diff}℃ 적용</strong>)</li>`;
             }

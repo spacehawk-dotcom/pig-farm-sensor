@@ -82,7 +82,7 @@ export function createHistoryCharts() {
                 points.push({x:p.time,y:C.flow(vent[i])});
             });
             const datasets = [{label:'추정 합계 풍량',data:points,borderColor:'#2563eb',pointRadius:timeSeriesData.length === 1 ? 3 : 0,borderWidth:2,stepped:'before'}];
-            if (req) for (const [key,label,color] of [['min','최소 요구량','#16a34a'],['max','고온기 최대 요구량','#f97316']]) datasets.push({label,data:[{x:activeRange.start,y:req[key]},{x:activeRange.end,y:req[key]}],borderColor:color,borderDash:[5,5],pointRadius:0,borderWidth:1.5});
+            if (req) for (const [key,label,color] of [['min','최소 요구량','#16a34a'],['max','고온기 최대 요구량','#f97316']]) if (Number.isFinite(req[key])) datasets.push({label,data:[{x:activeRange.start,y:req[key]},{x:activeRange.end,y:req[key]}],borderColor:color,borderDash:[5,5],pointRadius:0,borderWidth:1.5});
             flowChartInstance = new Chart($('flowChart'), {
                 type:'line', data:{datasets},
                 options:{
@@ -100,7 +100,7 @@ export function createHistoryCharts() {
   activeRange=range;timeSeriesData=C.normalize(raw,room,range);
   const settings=Object.fromEntries(['f500_1','f500_2','f800_1','f800_2'].map((key,i)=>['g'+(i+1),{...opt[key],p:opt[key].diff}]));
   const vent=timeSeriesData.map(p=>C.rates(p.inTemp,settings));
-  updateCharts(settings,vent);drawFlow(vent,C.requirements(weight,count,'nias'));
-  $('history-chart-status').textContent=`${room.replace('_',' ')} · 최근 24시간 ${timeSeriesData.length}건 · 현재 저장 설정을 전체 기간에 적용한 계산값입니다. 실제 팬 가동 기록이 아닙니다. 30분 초과 공백은 연결하지 않습니다.`;
+  updateCharts(settings,vent);drawFlow(vent,{...C.requirements(weight,count,'nias'), min:opt.minRequiredCMH});
+  $('history-chart-status').textContent=`${room.replace('_',' ')} · 최근 24시간 ${timeSeriesData.length}건 · 현재 조건으로 추정한 팬 출력과 풍량입니다. 30분 초과 공백은 연결하지 않습니다.`;
  }};
 }

@@ -107,7 +107,69 @@ const FAN_AIRFLOW = Object.freeze({ fan500: 6960, fan800: Math.round(10574 * 1.6
             return {age: Math.round(age), sourceMsg, diffDays, stockDiffDays};
         }
 
-        function calculateOptimalSettings(age, weight, count, historyStats, roomType = '육성사', stockDiffDays = null, outdoorTempHistory = [], overrides = null) {
+        function freshOutdoor(outside, now = Date.now()) {
+            const elapsed = now - outside?.time;
+            return Number.isFinite(outside?.temp) && Number.isFinite(outside?.time) &&
+                elapsed >= -30000 && elapsed <= 900000 ? outside.temp : null;
+        }
+
+        // HA refreshes the snapshot every ten minutes and whenever an override changes.
+        function freshCoefficients(snapshot, now = Date.now()) {
+            const age = now - snapshot?.syncedAt;
+            return Number.isSafeInteger(snapshot?.syncedAt) && age >= -30000 && age <= 20 * 60000;
+        }
+
+        function syncedKunokReview(data, batchId, outside, snapshot, now = Date.now()) {
+            const saved = freshCoefficients(snapshot, now) ? snapshot[batchId] : undefined;
+            const valid = typeof saved === 'number' && Number.isFinite(saved) && saved > 0 && saved <= 10;
+            const review = kunokReview(data, batchId, outside, now, valid ? saved : null);
+            if (review.hold || review.fixedCoefficient) return review;
+            // Explicit null clears an override. An absent or stale value cannot confirm a reset.
+            if (saved !== null && !valid) return {...review, hold: '근옥 저장 계수 확인 대기'};
+            return {...review, reason: valid ? '근옥 저장값' : '사육현황 배치 기준'};
+        }
+
+        // 온도점검은 근옥의 자동 계획을 재현한다. 저장된 수동 온도/최소값은 자동 계획의 입력이 아니다.
+        function kunokReview(data, batchId, outside, now = Date.now(), coefficientOverride = null) {
+            if (data.status !== 'active' || !Number.isInteger(data.id) || data.id < 1 || data.id > 7 || batchId !== 'batch_' + data.id)
+                return {hold: '활성 육성 배치를 확인하세요.'};
+            const counts = data.penDetails, dates = data.penDates;
+            if (!Array.isArray(counts) || !counts.length || !Array.isArray(dates) ||
+                counts.some(n => !Number.isInteger(n) || n < 0)) return {hold: '칸별 두수와 이유일을 확인하세요.'};
+            const count = calculateBatchCount(data);
+            if (!count || count > 5000) return {hold: '사육 두수를 확인하세요.'};
+            const today = koreanDay(now);
+            const first = values => firstDateDay(values.filter(v => typeof v === 'string'));
+            const stock = Object.hasOwn(data, 'growerInDate') ? first([data.growerInDate]) :
+                first([data.date, ...dates, data.moveDate, data.inDate, data.stockDate, data.startDate]);
+            if (stock === null || stock > today) return {hold: '육성사 입식일을 확인하세요.'};
+            let weighted = 0;
+            for (const [i, n] of counts.entries()) {
+                if (!n) continue;
+                const day = first([dates[i], data.weaningDate, data.date]);
+                if (day === null || day > today) return {hold: '사육 중인 칸의 이유일을 확인하세요.'};
+                weighted += (today - day + 20) * n;
+            }
+            const age = Math.round(weighted / count), stockDiffDays = today - stock;
+            if (age < 20 || age > 400) return {hold: '평균일령을 확인하세요.'};
+            const saved = data.ventilationOverrides || {};
+            const overrides = {coefficient: ventilationCoefficient(coefficientOverride ?? saved.coefficient),
+                f800_1: saved.f800_1, f800_2: saved.f800_2};
+            for (const key of ['f500_1','f500_2']) {
+                const diff = saved[key]?.diff;
+                if (Number.isInteger(diff) && diff >= 16 && diff <= 20) return {hold: '근옥 1·2그룹 편차는 15℃까지 설정할 수 있습니다.'};
+                overrides[key] = {diff: Number.isInteger(diff) && diff >= 1 && diff <= 15 ? diff : 4};
+            }
+            const air = freshOutdoor(outside, now);
+            const initial = growerAdjustment(age, '육성사', stockDiffDays).initialStocking;
+            const reason = initial ? '입식 0~7일차' : air === null ? null : air <= 5 ? '실외 5℃ 이하' : '저장 계수';
+            const result = {age, count, stockDiffDays, overrides, reason, fixedCoefficient: initial || (air !== null && air <= 5)};
+            if (!reason) return {...result, hold: '실외온도 수신 대기 · 15분 이내 측정값이 필요합니다.'};
+            if (result.fixedCoefficient) overrides.coefficient = 0.3;
+            return result;
+        }
+
+        function calculateOptimalSettings(age, weight, count, historyStats, roomType = '육성사', stockDiffDays = null, outdoorTempHistory = [], overrides = null, kunok = false) {
 
             // 1그룹 (500휀 2대 상시 - 1도 단위)
             let t_500_1_raw = BASE_TEMPERATURE;
@@ -121,15 +183,15 @@ const FAN_AIRFLOW = Object.freeze({ fan500: 6960, fan800: Math.round(10574 * 1.6
             if (roomType === '육성사') {
                 t_500_1 += adjustment.temperatureOffset;
                 const stage = adjustment.initialStocking
-                    ? `입식 ${stockDiffDays}일차 · 기준온도 +2℃ · 적용계수 0.3. 입식 8일차부터 계수는 기존 설정을 적용합니다.`
+                    ? `입식 ${stockDiffDays}일차 · 기준온도 +2℃ · 적용계수 0.3`
                     : age < 80
-                        ? `평균일령 ${age}일 · 80일령 미만은 기준온도 +2℃를 유지하고 계수는 기존 설정을 적용합니다.`
+                        ? `평균일령 ${age}일 · 80일령 미만은 기준온도 +2℃를 유지합니다.`
                         : age < 100
                             ? `평균일령 ${age}일 · 80~99일령은 기준온도 +1℃를 적용합니다.`
                             : age < 120
                                 ? `평균일령 ${age}일 · 100~119일령은 기준온도를 적용합니다.`
                                 : `평균일령 ${age}일 · 120일령부터 기준온도 -1℃를 적용합니다.`;
-                acclimatizationMsg = `<li class="text-slate-700 text-[11px] sm:text-xs"><strong>육성사 입식·평균일령 보정</strong>: ${stage} 외기 온도에 따른 추가 보정은 없습니다.</li>`;
+                acclimatizationMsg = `<li class="text-slate-700 text-[11px] sm:text-xs"><strong>육성사 입식·평균일령 보정</strong> · ${stage}</li>`;
             }
 
             let outdoorMsg = "";
@@ -142,7 +204,7 @@ const FAN_AIRFLOW = Object.freeze({ fan500: 6960, fan800: Math.round(10574 * 1.6
             }
 
             // 1그룹 온도에 연동하여 그룹별 개입 간격 유지
-            let t_500_2 = t_500_1; // 2그룹: 1그룹과 같은 기준 온도
+            let t_500_2 = t_500_1 + (kunok ? 1 : 0);
             let t_800_1 = t_500_1 + 2; // 3그룹: +2도
             let t_800_2 = t_500_1 + 5; // 4그룹: +5도
 
@@ -194,7 +256,8 @@ const FAN_AIRFLOW = Object.freeze({ fan500: 6960, fan800: Math.round(10574 * 1.6
                     ? `1·2그룹 기준 추천 가동률 ${minimumRate}%로 10% 이하입니다. 2그룹 OFF, 1그룹만 ${min_500_1}%로 계산하여 최소 요구량을 충족합니다.`
                     : `${minimumGroups} 계산 가동률 ${minimumRate}% 적용. 최소 요구량을 충족하도록 1%p 단위로 올림한 값입니다.`;
             let min_velocity = min_cmh / 3600 / crossSectionArea;
-            let max_cmh = fan_500_1_cap + fan_500_2_cap + fan_800_1_cap + (fan_800_2_cap * (max_800_2 / 100));
+            const maximum2 = kunok && group2Off ? 0 : 100;
+            let max_cmh = fan_500_1_cap + fan_500_2_cap * maximum2 / 100 + fan_800_1_cap + (fan_800_2_cap * (max_800_2 / 100));
             let max_velocity = max_cmh / 3600 / crossSectionArea;
             let inletMaxVel = roomType !== '이유사' ? max_cmh / 3600 / inletGapArea : 0;
 
@@ -208,9 +271,9 @@ const FAN_AIRFLOW = Object.freeze({ fan500: 6960, fan800: Math.round(10574 * 1.6
                 t_500_2 = 0; t_800_1 = 0; t_800_2 = 0;
             }
 
-            return applyOverrides({
+            const calculated = {
                 f500_1: { t: Math.round(t_500_1), min: Math.round(min_500_1), max: 100, diff: diff_500_1 },
-                f500_2: { t: Math.round(t_500_2), min: min_500_2, max: 100, diff: diff_500_2 },
+                f500_2: { t: Math.round(t_500_2), min: min_500_2, max: maximum2, diff: diff_500_2 },
                 f800_1: { t: Math.round(t_800_1), min: 0, max: 100, diff: diff_800_1 },
                 f800_2: { t: Math.round(t_800_2), min: 0, max: Math.round(max_800_2), diff: diff_800_2 },
                 historyMsg, volume: buildingVolume, crossSectionArea, minVel: min_velocity, maxVel: max_velocity,
@@ -222,7 +285,13 @@ const FAN_AIRFLOW = Object.freeze({ fan500: 6960, fan800: Math.round(10574 * 1.6
                 },
                 optMaxVel: optimal_max_vel, inletArea: inletGapArea, inletMaxVel: inletMaxVel, roomType: roomType,
                 caps: { c1: fan_500_1_cap, c2: fan_500_2_cap, c3: fan_800_1_cap, c4: fan_800_2_cap },
-            }, overrides);
+            };
+            const result = applyOverrides(calculated, overrides);
+            if (kunok) {
+                result.minimumStatus = calculated.minimumStatus;
+                result.historyMsg = historyMsg;
+            }
+            return result;
         }
 
 function applyOverrides(calculated, overrides) {
@@ -266,6 +335,6 @@ function minimumAirflowDisplay(opt, group, {recommendedOnly = false} = {}) {
         value: cmh.toLocaleString('ko-KR', {maximumFractionDigits: 1}) + ' m³/h (' + rate + '%)'
     };
 }
-root.FarmVentilation = Object.freeze({ BASE_TEMPERATURE, DEFAULT_VENTILATION_COEFFICIENT, ventilationCoefficient, growerAdjustment, FAN_AIRFLOW, calculateWeight, calculateBatchCount, calculatePigAge, calculateOptimalSettings, recentOutdoorTemperatures, applyOverrides, minimumAirflowDisplay });
+root.FarmVentilation = Object.freeze({ BASE_TEMPERATURE, DEFAULT_VENTILATION_COEFFICIENT, ventilationCoefficient, growerAdjustment, freshOutdoor, freshCoefficients, syncedKunokReview, kunokReview, FAN_AIRFLOW, calculateWeight, calculateBatchCount, calculatePigAge, calculateOptimalSettings, recentOutdoorTemperatures, applyOverrides, minimumAirflowDisplay });
 if (typeof module === 'object' && module.exports) module.exports = root.FarmVentilation;
 })(globalThis);
