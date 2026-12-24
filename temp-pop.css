@@ -1,0 +1,106 @@
+/* 온도점검 */
+#main_content_area { width: min(100%, 1240px); min-width: 0; margin: 0 auto; padding: 20px 18px 60px }
+.farm-hero.review-hero { gap: 7px }
+.review-hero h1 { font-weight: 800; font-size: clamp(21px, 3vw, 27px); line-height: 1.3 }
+.weather-now { font-size: 15px; font-weight: 700 }
+.weather-now strong { color: #ffdf7e; font-size: 30px }
+#outdoor-daily-range { font-size: 14px; font-weight: 500; color: #e1ebff }
+#empty_state:not(:empty) { padding: 32px 12px; text-align: center; color: var(--soft) }
+#review-hold, #results_container { margin-top: 14px }
+#all_batches_summary { gap: 12px }
+.review-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center }
+#coefficient-status {
+    background: #e0f8f1; color: #096754; border-radius: 12px;
+    padding: 6px 10px; font-size: 13px; font-weight: 700;
+}
+#coefficient-status::before {
+    content: ""; display: inline-block; width: 7px; height: 7px;
+    border-radius: 50%; margin: 0 6px 1px 0; background: currentColor;
+}
+#coefficient-status.text-amber-800 { background: #fff3da; color: #934300 }
+.review-rules { border-radius: 12px; background: #f2f4ff; font-size: 14px }
+.review-rules summary { padding: 10px 14px; color: #414499; cursor: pointer; font-weight: 800 }
+.review-rules summary span { margin-left: 8px; font-size: 13px; font-weight: 600 }
+.review-rules ul { list-style: disc; padding: 0 16px 14px 31px; line-height: 1.7 }
+.review-hint { color: var(--soft); font-size: 13px; text-align: center }
+.review-hint span { display: none }
+
+.review-scroll {
+    max-width: 100%; overflow-x: auto; container-type: inline-size;
+    border: 1px solid var(--line); border-radius: 14px;
+}
+.review-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: center; line-height: 1.45 }
+.review-table :is(th, td) { padding: 12px 8px; vertical-align: middle }
+.review-table tr > * + * { border-left: 1px solid var(--line) }
+.review-table tbody tr > * { border-top: 1px solid var(--line) }
+.review-table thead th { background: #edf1fa; font-size: 16px; font-weight: 800 }
+.review-table thead small { display: block; font-size: 12px; font-weight: 600 }
+.review-table .room { position: sticky; left: 0; z-index: 1; min-width: 116px }
+.review-table tbody .room { background: white; font-size: 16px; font-weight: 800 }
+.room button { width: 100%; font: inherit }
+.room b, .room small { display: block }
+.room small { margin: 4px 0; color: #325ed0; font-size: 13px; font-weight: 700 }
+.room span { display: inline-block; padding: 2px 9px; background: #eceffd; color: #4749ae; border-radius: 20px; font-size: 12px }
+.review-table tbody tr[data-batch] { cursor: pointer }
+.review-table tbody tr:is([data-batch]:hover, .selected) > * { background: #f2f7ff }
+.review-table tbody tr.selected .room { box-shadow: inset 4px 0 #4d74ed }
+
+.review-table .inside { min-width: 102px; color: #cc1e40 }
+.review-table th.inside { background: #ffe4eb }
+.review-table td.inside { background: #fff9fb; font-size: 17px; font-weight: 800 }
+.inside > span { display: block; width: 4em; margin: 4px auto; text-align: left; white-space: nowrap }
+.review-table .indoor { min-width: 178px }
+.review-table th.indoor { background: #dff0ff; color: #1956af }
+.indoor strong { display: block; font-size: 23px; font-weight: 800 }
+.indoor small { display: block; font-size: 12px; font-weight: 600; color: var(--soft) }
+.indoor small span { margin-left: 5px }
+.range { display: inline-block; margin: 6px 0; padding: 4px 8px; border-radius: 9px; color: var(--soft); background: #f1f4fb; font-size: 13px; font-weight: 700 }
+.range[data-level="안정"] { background: #def8ee; color: #076b52 }
+.range[data-level="주의"] { background: #fff0ce; color: #984600 }
+.range[data-level="위험"] { background: #ffe2e9; color: #b20d33 }
+.review-paused { color: #943f00; background: #fffbef; font-weight: 700 }
+
+.fan1 { --tone: #4644bb; --tint: #ebeaff }
+.fan2 { --tone: #006f76; --tint: #d7f7f5 }
+.fan3 { --tone: #a74e04; --tint: #ffefcc }
+.fan4 { --tone: #8037ac; --tint: #f3e6ff }
+.review-table th.fan, .airflow { background: var(--tint); color: var(--tone) }
+.review-table .fan { min-width: 124px }
+.review-table :is(.fan1, .fan2) { min-width: 168px }
+.fan > div { max-width: 174px; margin: 0 auto }
+.fan .airflow { padding: 5px; margin-bottom: 5px; border-radius: 9px; font-size: 12px; font-weight: 600 }
+.airflow strong { display: block; font-size: 14px; font-weight: 800 }
+.fan > div:not(.airflow) {
+    display: flex; align-items: center; justify-content: space-between; padding: 0 9px;
+    font-size: 13px; color: var(--soft); font-weight: 600;
+}
+.fan b { font-size: 15px; font-weight: 800; color: var(--ink) }
+@media (max-width: 1060px) {
+    .review-hint span { display: inline }
+    .review-table .room { box-shadow: 4px 0 6px -4px #22397830 }
+}
+@media (max-width: 600px) {
+    #main_content_area { padding: 10px 9px 46px }
+    .farm-hero.review-hero { background-size: 42% auto, cover }
+    #outdoor-daily-range { max-width: 59%; font-size: 12px; text-wrap: balance }
+    #all_batches_summary { gap: 9px; padding: 12px 7px }
+    .review-toolbar { padding: 0 3px; gap: 6px; --icon: 29px }
+    #coefficient-status { padding: 5px 7px; font-size: 11px }
+    .review-rules, .review-table thead th { font-size: 14px }
+    .review-rules summary { padding: 10px; font-size: 13px }
+    .review-rules summary span { font-size: 12px; margin-left: 3px }
+    .review-hint { font-size: 12px }
+    .review-hint span { display: block }
+    .review-table :is(.room, .inside, .indoor) { padding-inline: 3px }
+    /* 휴대폰 첫 화면에는 배치·내부 정보·실내온도를 함께 표시 */
+    .review-table .room { min-width: 26cqw }
+    .review-table tbody .room { font-size: 14px }
+    .room small, .room span { font-size: 11px }
+    .review-table .inside { min-width: 26cqw }
+    .review-table td.inside { font-size: 15px }
+    .review-table .indoor { min-width: 48cqw }
+    .indoor strong { font-size: 21px }
+    .indoor small span { display: block; margin-left: 0 }
+    .range { font-size: 12px; padding: 4px 6px }
+    .review-paused { text-align: left; font-size: 13px }
+}

@@ -86,6 +86,9 @@ test('온도와 환기 그래프는 근옥 기준온도, 2그룹 정지, 최소 
 test('온도점검 요약, 배치 선택, 외기 만료 및 회복을 저장 기능 없이 처리', () => {
     const html=readFileSync(new URL('../temp.html',import.meta.url),'utf8');
     assert.doesNotMatch(html,/그룹별 최적 권장 설정|group-settings-editor|save-group-settings|runTransaction|updateDoc/);
+    const summary = html.split('<table class="review-table">')[1].split('</table>')[0];
+    const headings = [...summary.matchAll(/<th scope="col" class="[^"]+">([^<]+)/g)].map(m=>m[1].trim());
+    assert.deepEqual(headings, ['배치','내부 정보','실내온도','1그룹','2그룹','3그룹','4그룹']);
     const code=html.split('<script type="module">')[1].split('</script>')[0]
         .replace(/^\s*import .*$/gm,'').replace('initFirebase();','');
     function element() {
@@ -96,6 +99,8 @@ test('온도점검 요약, 배치 선택, 외기 만료 및 회복을 저장 기
     }
     const elements=Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(m=>[m[1],element()]));
     const fixture={id:'batch_1',data:()=>batch(100,12)};
+    const older={id:'batch_3',data:()=>({...batch(192,114,53),id:3})};
+    const docs=[fixture,older];
     let publish;
     const ctx=vm.createContext({
         document:{getElementById:id=>elements[id],createElement:element,addEventListener(){}},
@@ -103,13 +108,20 @@ test('온도점검 요약, 배치 선택, 외기 만료 및 회복을 저장 기
         Date:class extends Date { static now(){return now;} }, Event,setInterval(){},
         collection(){},doc:(_,path)=>path,onSnapshot(path,cb){
             if (path==='farms/sungamfarm/kunok_review/coefficients') publish=v=>cb({data:()=>({syncedAt:now,batch_1:v})});
-            else cb({docs:[fixture],forEach:fn=>fn(fixture)});
+            else cb({docs,forEach:fn=>docs.forEach(fn)});
         }
     });
     vm.runInContext('"use strict";'+code+';startFarmDataSync()',ctx);
     const refresh=temp=>vm.runInContext('outdoorMeasurement={time:Date.now(),temp:'+temp+'};refreshAutomaticSettings()',ctx);
     assert.match(elements.all_batches_tbody.innerHTML,/계산 보류/);
+    const checkInside = () => {
+        const cells = [...elements.all_batches_tbody.innerHTML.matchAll(/<td class="inside">([\s\S]*?)<\/td>/g)];
+        const values = cells.map(cell=>[...cell[1].matchAll(/<span>(.*?)<\/span>/g)].map(m=>m[1].replace(/<i.*?<\/i>/,'')));
+        assert.deepEqual(values, [['100일','53.2kg','300두'],['192일','110kg','53두']]);
+    };
+    checkInside();
     refresh(5);
+    checkInside();
     assert.match(elements.all_batches_tbody.innerHTML,/계수 0.3/);
     const select=elements['batch-select'];
     select.value='육성사_batch_1';
