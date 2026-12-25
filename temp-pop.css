@@ -37,7 +37,11 @@
 .review-table thead small { display: block; font-size: 12px; font-weight: 600 }
 .review-table .room { position: sticky; left: 0; z-index: 1; min-width: 116px }
 .review-table tbody .room { background: white; font-size: 16px; font-weight: 800 }
-.room button { width: 100%; font: inherit }
+.review-table .room > button {
+    -webkit-appearance: none; appearance: none; width: 100%; padding: 0;
+    border: none; background: transparent; box-shadow: none;
+    color: inherit; font: inherit; cursor: pointer;
+}
 .room b, .room small { display: block }
 .room small { margin: 4px 0; color: #325ed0; font-size: 13px; font-weight: 700 }
 .room span { display: inline-block; padding: 2px 9px; background: #eceffd; color: #4749ae; border-radius: 20px; font-size: 12px }

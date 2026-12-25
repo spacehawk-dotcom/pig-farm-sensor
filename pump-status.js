@@ -15,23 +15,49 @@
         if (Number(raw) === 0) return {state: 'zero', text: '전류 없음 · 확인 필요'};
         return {state: 'ok', text: '전류 감지'};
     }
-    function mixerState(record, connected, now = Date.now()) {
+    function fresh(record, connected, now = Date.now()) {
         const stamp = record?.observedAt;
-        if (!connected || !Number.isFinite(stamp) || now - stamp < -30000 ||
-            now - stamp >= 3 * 60 * 1000) return 'unavailable';
+        return connected && Number.isFinite(stamp) && now - stamp >= -30000 && now - stamp < 3 * 60 * 1000;
+    }
+    function mixerState(record, connected, now = Date.now()) {
+        if (!fresh(record, connected, now)) return 'unavailable';
         return record.status === 'ok' || record.status === 'alert' ? record.status : 'unavailable';
     }
-    let started = false, record = null, mixer = null, connected = false;
-    function showLight(id, name, state, label) {
+    let started = false, record = null, mixer = null, water = null, connected = false;
+    const waterLabels = {alert:'0A · 30분 이상 정지 경고', unavailable:'수신 확인 필요'};
+    function pumpSummary(now) {
+        const well = classify(record, connected, now);
+        const issues = [];
+        if (well.state !== 'ok') {
+            issues.push({state:well.state, text:'심정펌프 '+well.text, target:'#pump-title'});
+        }
+        const recent = fresh(water, connected, now);
+        for (const [line, name] of [['grower', '육성'], ['production', '생산']]) {
+            const status = recent ? water[line] : null;
+            // HA times each stop. A short idle period is not an alarm.
+            if (status === 'ok' || status === 'idle') continue;
+            const state = status === 'alert' ? 'alert' : 'unavailable';
+            issues.push({state, text:name+' 급수펌프 '+waterLabels[state], target:'#'+line+'-pump-title'});
+        }
+        // A communication fault must never mask a confirmed alarm on another pump.
+        const first = issues.find(i => i.state !== 'unavailable') || issues[0];
+        return {
+            state: first?.state || 'ok',
+            target: first?.target || '#pump-title',
+            text: issues.length ? issues.map(i=>i.text).join(' · ') : '경고 없음'
+        };
+    }
+    function showLight(id, name, state, label, target) {
         const link = root.document.getElementById(id);
         if (!link) return;
+        if (target && link.hash !== target) link.hash = target;
         link.dataset.state = state;
         link.title = name + ' ' + label + ' · 시설 관리 열기';
         link.setAttribute('aria-label', link.title);
     }
     function refresh() {
-        const pump = classify(record, connected);
-        showLight('pump-status', '심정펌프', pump.state, pump.text);
+        const pump = pumpSummary(Date.now());
+        showLight('pump-status', '급수펌프', pump.state, pump.text, pump.target);
         const state = mixerState(mixer, connected);
         const label = {ok: '전류 정상', alert: '전류 이상', unavailable: '수신 확인 필요'}[state];
         showLight('mixer-status', '기액혼합기 02', state, label);
@@ -47,6 +73,7 @@
         watch('.info/connected', value => { connected = value === true; });
         watch('facility_logs/well_pump', value => { record = value; });
         watch('facility_logs/mixer02', value => { mixer = value; });
+        watch('facility_logs/water_pumps', value => { water = value; });
         root.setInterval(refresh, 15000);
         root.document.addEventListener('visibilitychange', refresh);
     }

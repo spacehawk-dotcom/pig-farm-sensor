@@ -116,7 +116,7 @@ test('온도점검 요약, 배치 선택, 외기 만료 및 회복을 저장 기
     assert.match(elements.all_batches_tbody.innerHTML,/계산 보류/);
     const checkInside = () => {
         const cells = [...elements.all_batches_tbody.innerHTML.matchAll(/<td class="inside">([\s\S]*?)<\/td>/g)];
-        const values = cells.map(cell=>[...cell[1].matchAll(/<span>(.*?)<\/span>/g)].map(m=>m[1].replace(/<i.*?<\/i>/,'')));
+        const values = cells.map(cell=>[...cell[1].matchAll(/<span>(.*?)<\/span>/g)].map(m=>m[1]));
         assert.deepEqual(values, [['100일','53.2kg','300두'],['192일','110kg','53두']]);
     };
     checkInside();

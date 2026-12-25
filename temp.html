@@ -7,7 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <link rel="stylesheet" href="farm-pop.css">
-    <link rel="stylesheet" href="temp-pop.css">
+    <link rel="stylesheet" href="temp-pop.css?v=room-button-2">
     <style>
         .glass-panel {
             background: rgba(255, 255, 255, 0.95);
@@ -590,8 +590,8 @@
                     batch.type, review.stockDiffDays, outTempHist, review.overrides, true);
                 const roomName = `${batch.type} <b>${batchNum}번 배치</b>`;
                 const stock = Number.isFinite(review.stockDiffDays) ? `<small>입식 ${review.stockDiffDays}일차</small>` : '';
-                const info = (label, value, unit) =>
-                    `<span><i class="sr-only">${label} </i>${value == null ? '—' : value + unit}</span>`;
+                const info = (value, unit) =>
+                    `<span>${value == null ? '—' : value + unit}</span>`;
 
                 html += `
                     <tr ${opt ? `data-batch="${key}"` : ''} class="${key === currentSelectedBatchId ? 'selected' : ''}">
@@ -601,9 +601,9 @@
                             ${opt ? `<span>계수 ${opt.coefficient}</span>` : ''}
                         </th>
                         <td class="inside">
-                            ${info('평균일령', review.age, '일')}
-                            ${info('예상 평균 체중', weight, 'kg')}
-                            ${info('사육 두수', batch.count, '두')}
+                            ${info(review.age, '일')}
+                            ${info(weight, 'kg')}
+                            ${info(batch.count, '두')}
                         </td>
                         <td class="indoor">
                             <strong>${temperature == null ? '—' : temperature + '℃'}</strong>
