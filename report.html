@@ -15,7 +15,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 
-  <script src="sow-productivity.js?v=20261008"></script>
+  <script src="sow-productivity.js?v=20261228-2"></script>
   <script src="feed-weights.js?v=20261217"></script>
 
   <style>
@@ -94,6 +94,14 @@
     .report-heading:has([aria-expanded=true]) { padding-bottom:14px; margin-bottom:14px; border-bottom:1px solid var(--line) }
     .report-heading [aria-expanded=true] .fold svg { transform:rotate(-90deg) }
     #sow-productivity-content :is(select,input:not([type=checkbox])) { border-color:#d8def3; background:#f7f9ff; color:var(--ink) }
+    .litter-compare { width:100%; table-layout:fixed; font-size:12px; text-align:center; color:#334155; font-variant-numeric:tabular-nums }
+    .litter-compare :is(th,td) { padding:6px 1px; vertical-align:middle; overflow-wrap:anywhere }
+    .litter-compare th:first-child { width:30%; text-align:left; color:#475569 }
+    .litter-compare thead { background:#f1f5ff; color:#37449c }
+    .litter-compare :is(th,td):first-child { padding-left:5px }
+    .litter-compare tbody tr { border-bottom:1px solid #edf0f6 }
+    .litter-compare small { display:block; color:#64748b; font-size:11px }
+    @media(max-width:359px) { .litter-compare { font-size:11px } }
 
     .weeks { padding-block:17px }
     .week-heading h2 { margin-right:auto; font-size:17px; font-weight:800 }
@@ -471,6 +479,31 @@
       );
     };
 
+    const LitterComparison = ({ comparisons, lifetimeMean, lifetimeCount }) => {
+      const metrics = [
+        ['종부일', c => <>{c.matingDate}{c.inferred && <small>연도 추정</small>}</>],
+        ['주차 평균', c => c.peers ? <>{c.peerMean.toFixed(1)}두<small>다른 모돈 {c.peers}두</small></> : c.monday ? '비교 대상 없음' : '—'],
+        ['평균 대비', c => c.difference == null ? '—' :
+          <strong className={c.difference < 0 ? 'text-rose-700' : c.difference > 0 ? 'text-emerald-700' : ''}>
+            {c.difference > 0 ? '+' : ''}{c.difference.toFixed(1)}두
+          </strong>],
+        ['저산자율', c => c.total ? <>{c.lowPercent.toFixed(1)}%<small>{c.low}/{c.total}두</small></> : '—']
+      ];
+      return <>
+        <table className="litter-compare my-2" aria-label="최근 2산차 종부 주차별 비교">
+          <thead><tr><th scope="col">총산자수</th>{comparisons.map(c =>
+            <th key={c.parity} scope="col">{c.parity}산 · {c.litter}두</th>)}</tr></thead>
+          <tbody>{metrics.map(([label, render]) => <tr key={label}>
+            <th scope="row">{label}</th>
+            {comparisons.map(c => <td key={c.parity}>{render(c)}</td>)}
+          </tr>)}</tbody>
+        </table>
+        <p className="flex flex-wrap justify-between gap-1 text-slate-600">
+          <span>전체 평균 총산자수 ({lifetimeCount}회)</span><strong className="text-indigo-700">{lifetimeMean.toFixed(1)}두</strong>
+        </p>
+      </>;
+    };
+
     const SowProductivityPanel = ({ sows, error }) => {
       const [threshold, setThreshold] = useState('');
       const [includeZero, setIncludeZero] = useState(false);
@@ -479,20 +512,54 @@
       const [expanded, setExpanded] = useState(false);
       const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
       const analysis = useMemo(() => window.SowProductivity.analyze(sows, mode, today, includeZero), [sows, mode, today, includeZero]);
+      const { recommendations } = analysis;
       const limit = Number(threshold);
       const valid = threshold.trim() !== '' && Number.isFinite(limit) && limit > 0;
       const matches = valid ? analysis.rows.filter(r => r.value < limit) : [];
       const visible = matches.filter(r => String(r.sow.sowNo).includes(query.trim()));
       const modeName = {latest:'최근 분만', three:'최근 3회 평균', all:'전체 분만 평균'}[mode];
       const exportRows = () => {
-        const rows = visible.map(r => ({'모돈 번호':String(r.sow.sowNo), '현재 산차':r.sow.parity, '현재 상태':r.sow.currentStatus || '이유', '선별 기준':modeName, '기준 두수 미만':limit, '산자수':Number(r.value.toFixed(2)), '계산 분만 횟수':r.chosen.length, '최근 분만일':r.history[0].day, '분만 기록':r.chosen.map(h=>`${h.day} / ${h.parity || '-'}산 / ${h.litter}두`).join('; ')}));
+        const rows = visible.map(r => ({'모돈 번호':String(r.sow.sowNo), '현재 산차':r.sow.parity, '현재 상태':r.sow.currentStatus || '이유', '선별 기준':modeName, '기준 두수 미만':limit, '산자수':Number(r.value.toFixed(2)), '계산 분만 횟수':r.chosen.length, '최근 분만일':r.history[0].day, '분만 기록':r.chosen.map(h=>`${h.day} / ${h.parity || '-'}산 / ${h.litter}두`).join('; '),
+          '최근 2산차 총산자수 합계':r.pairTotal ?? '', '도태 추천':r.recommended ? '도태 추천' : ''}));
         const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), '산자수 확인 대상');
         XLSX.writeFile(wb, `성암농장_산자수확인_${today}.xlsx`);
       };
       return <section className="report-box">
-        <ReportHeading icon="filter" controls="sow-productivity-content" title="산자수 적은 모돈 관리" hint="사육현황 모돈 정보 연동"
+        <ReportHeading icon="filter" controls="sow-productivity-content" title="산자수 적은 모돈 관리"
+          hint={error ? '모돈 정보 연결 실패' : <span className={recommendations.length ? 'text-rose-700 font-bold' : ''}>도태 추천 {recommendations.length}두</span>}
           expanded={expanded} onToggle={() => setExpanded(!expanded)} />
         {expanded && <div id="sow-productivity-content" className="mt-3 space-y-3">
+          {!error && <section aria-label="도태 추천" className="rounded-xl border border-rose-100 bg-rose-50 p-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h3 className="text-sm font-black text-rose-800">도태 추천 {recommendations.length}두</h3>
+              <p className="text-xs text-slate-700">최근 2산차 총산자수 합계 {window.SowProductivity.CULL_LIMIT}두 미만</p>
+            </div>
+            {recommendations.length > 0 && <p className="mt-2 text-xs leading-relaxed text-slate-600">
+              같은 주(월~일)에 종부한 다른 모돈의 평균과 비교합니다. 저산자율은 본인을 포함해 분만 성적이 확인된 모돈 중 총산자수가 {window.SowProductivity.LOW_MAX}두 이하인 비율입니다.
+            </p>}
+            {recommendations.length > 0 && <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {recommendations.map(({sow, history:[latest, previous], pairTotal, comparisons, lifetimeMean, lifetimeCount}) => (
+                <li key={sow.id}>
+                  <a href={'pigmom.html?sowId='+encodeURIComponent(sow.id)} className="block rounded-lg bg-white p-3 text-xs shadow-sm hover:ring-1 hover:ring-rose-300">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="text-sm text-slate-800">{sow.sowNo}번 · {sow.currentStatus || '이유'}</strong>
+                      <span className="rounded-full bg-rose-100 px-2 py-1 font-bold text-rose-800">도태 추천</span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-baseline justify-between gap-1">
+                      <span className="text-slate-600">{previous.parity}산 {previous.litter}두 + {latest.parity}산 {latest.litter}두</span>
+                      <strong className="text-sm text-rose-700">합계 {pairTotal}두</strong>
+                    </div>
+                    <LitterComparison comparisons={comparisons} lifetimeMean={lifetimeMean} lifetimeCount={lifetimeCount} />
+                    <div className="mt-2 flex flex-wrap justify-between gap-1 text-slate-500">
+                      <span>최근 분만 {latest.day}</span><span className="text-blue-700">개체 관리 →</span>
+                    </div>
+                  </a>
+                </li>
+              ))}
+            </ul>}
+            <p className="mt-2 text-xs text-slate-600">연속된 두 산차의 분만 기록과 총산자수가 확인된 모돈만 선별합니다. 모돈 상태는 변경되지 않습니다.</p>
+          </section>}
+          <h3 className="text-sm font-bold text-slate-800">산자수 기준 직접 조회</h3>
           <p className="text-xs text-slate-500">현재 등록 모돈 중 1산 이상 또는 임신한 0산을 조회합니다. 산자수는 분만 기록의 ‘산자’ 값만 사용하며 포유·이유두수로 대체하지 않습니다.</p>
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-xs font-bold text-slate-600">조회 범위<select aria-label="산자수 조회 범위" value={mode} onChange={e=>setMode(e.target.value)} className="block mt-1 border rounded-lg p-2 bg-white"><option value="latest">최근 분만</option><option value="three">최근 3회 평균</option><option value="all">전체 분만 평균</option></select></label>
@@ -501,7 +568,7 @@
             <button type="button" onClick={exportRows} disabled={!!error || !visible.length} className="rounded-lg bg-emerald-600 text-white px-3 py-2 text-xs font-bold disabled:opacity-40">엑셀 다운로드</button>
           </div>
           <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={includeZero} onChange={e=>setIncludeZero(e.target.checked)} />0두 기록 포함 (실제 0두로 확인한 경우)</label>
-          <p className="text-[11px] text-slate-500">기존 입력 화면은 빈 산자수를 0으로 저장한 경우가 있어, 기본적으로 0두 기록은 확인 대상으로 분리합니다.</p>
+          <p className="text-[11px] text-slate-500">미입력 값이 0두로 저장된 경우가 있어 도태 추천과 직접 조회 모두 기본적으로 0두 기록을 제외합니다.</p>
           {error ? <p role="alert" className="text-sm text-red-600">모돈 정보 연결 실패 · 연결을 확인한 뒤 새로고침하세요.</p> : <>
             <p className="text-xs text-slate-600">조회 가능 {analysis.rows.length}두 · 기록 확인 필요 {analysis.unknown.length}두{valid && ` · ${modeName} ${limit}두 미만 ${matches.length}두 (검색 결과 ${visible.length}두)`}</p>
             {!valid ? <p className="bg-amber-50 p-3 rounded-lg text-sm text-amber-800">0보다 큰 기준 두수를 직접 입력하세요. 입력한 두수와 같은 모돈은 제외합니다.</p> : visible.length ? <div className="overflow-x-auto"><table className="w-full text-xs text-left min-w-[440px]"><thead className="bg-amber-50"><tr>{['모돈 번호','현재 산차·상태','선별 산자수','최근 분만일','관리'].map(t=><th key={t} className="p-2">{t}</th>)}</tr></thead><tbody>{visible.map(r=><React.Fragment key={r.sow.id}><tr className="border-t"><td className="p-2 font-black text-amber-900">{r.sow.sowNo}</td><td className="p-2">{r.sow.parity}산 · {r.sow.currentStatus || '이유'}</td><td className="p-2 font-bold">{r.value.toLocaleString('ko-KR',{maximumFractionDigits:2})}두</td><td className="p-2">{r.history[0].day}</td><td className="p-2"><a className="text-blue-700 underline" href={'pigmom.html?sowId='+encodeURIComponent(r.sow.id)}>개체 관리</a></td></tr><tr><td colSpan="5" className="px-2 pb-2"><details><summary className="cursor-pointer text-slate-500">분만 이력 {r.history.length}회</summary><div className="mt-2 space-y-1">{r.history.map((h,i)=><p key={i}>{h.day} · {h.parity || '-'}산 · 산자 {h.litter === null ? '미입력' : h.litter+'두'}</p>)}</div></details></td></tr></React.Fragment>)}</tbody></table></div> : <p className="text-sm text-slate-500 p-3 bg-slate-50 rounded-lg">입력한 기준과 검색에 해당하는 모돈이 없습니다.</p>}
