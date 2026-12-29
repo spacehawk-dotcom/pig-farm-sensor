@@ -200,6 +200,7 @@
         <script src="stocking-cohorts.js?v=20261120"></script>
         <script src="batch-transfers.js?v=20261216-gestation"></script>
         <script src="batch-history.js?v=20261218-1"></script>
+        <script src="sow-productivity.js?v=20261229-1"></script>
 </head>
     <body class="farm-home text-slate-900 min-h-screen pb-12">
         <header class="pop-head">
@@ -1888,6 +1889,21 @@
                     return { title: '처음 돈방 입식 두수', html: `<input id="m-stocking-date" type="hidden" value="${date}"><p class="text-sm font-bold text-slate-700 mb-3">이유날짜 ${date}</p><p class="text-xs text-slate-500 mb-3">같은 이유날짜로 처음 돈방에 들어온 두수를 모두 합산해 입력하세요. 이유 성적의 이유두수나 현재 남은 두수가 아닙니다. 돈방 간 이동은 중복해서 더하지 않습니다.</p><label class="text-sm font-bold" for="m-stocking-initial">최초 입식 두수</label><input id="m-stocking-initial" type="number" min="0" step="1" inputmode="numeric" value="${initial ?? ''}" placeholder="실제 최초 입식 두수" class="w-full mt-2 p-3 border rounded-xl text-xl font-bold">` };
                 },
                 parity_distribution: () => {
+                    const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
+                    const productivity = window.SowProductivity;
+                    const marked = {2:0, 3:0};
+                    const numberCard = s => {
+                        const flag = productivity?.cullAssessment?.(s, today);
+                        if (flag) marked[flag.count]++;
+                        const style = flag?.count === 3
+                            ? 'bg-red-600 border-red-700 text-white hover:bg-red-700'
+                            : flag?.count === 2
+                                ? 'bg-orange-100 border-orange-200 text-orange-900 hover:border-orange-400 hover:bg-orange-200'
+                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700';
+                        return `<button type="button" onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${s.dbId}'), 300)"
+                            class="text-[11px] font-bold border px-2 py-1 rounded-md cursor-pointer active:scale-95 transition-all ${style}"
+                            ${flag ? `title="최근 ${flag.count}회 총산자수 합계 ${flag.total}두"` : ''}>No.${s.sowNo}</button>`;
+                    };
                     const distribution = {};
                     state.sowList.forEach(s => {
                         if (s.parity >= 1 || (s.parity === 0 && s.currentStatus === '임신')) {
@@ -1899,12 +1915,20 @@
                     const html = sortedParities.map(p => {
                         const sows = distribution[p];
                         sows.sort((a, b) => String(a.sowNo).localeCompare(String(b.sowNo)));
-                        return `<div class="bg-white rounded-xl p-3 border border-slate-100 shadow-sm"><div class="flex justify-between items-center mb-2 border-b border-slate-50 pb-2"><span class="font-black text-slate-700 text-sm">${p}산</span><span class="text-[11px] font-black text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">${sows.length}두</span></div><div class="flex flex-wrap gap-1.5">${sows.map(s => `<span onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${s.dbId}'), 300)" class="text-[11px] font-bold bg-orange-100 border border-orange-200 px-2 py-1 rounded-md cursor-pointer hover:border-orange-400 hover:bg-orange-200 active:scale-95 transition-all text-orange-900">No.${s.sowNo}</span>`).join('')}</div></div>`;
+                        return `<div class="bg-white rounded-xl p-3 border border-slate-100 shadow-sm"><div class="flex justify-between items-center mb-2 border-b border-slate-50 pb-2"><span class="font-black text-slate-700 text-sm">${p}산</span><span class="text-[11px] font-black text-blue-600 bg-blue-50 px-2 py-1 rounded-lg">${sows.length}두</span></div><div class="flex flex-wrap gap-1.5">${sows.map(numberCard).join('')}</div></div>`;
                     }).join('');
+                    const legend = productivity?.cullAssessment
+                        ? `<div class="space-y-1.5 text-xs text-slate-700">
+                            <p class="font-bold">도태 추천 · 총산자수 기준</p>
+                            <div class="flex items-center gap-2"><span class="font-bold bg-red-600 border border-red-700 text-white rounded-md px-2 py-1">${marked[3]}두</span>최근 3회 합계 ${productivity.THREE_LITTER_MAX}두 이하</div>
+                            <div class="flex items-center gap-2"><span class="font-bold bg-orange-100 border border-orange-200 text-orange-900 rounded-md px-2 py-1">${marked[2]}두</span>최근 2회 합계 ${productivity.CULL_LIMIT}두 미만</div>
+                            <p class="text-[11px] text-slate-500">두 조건에 모두 해당하면 빨간색으로만 표시합니다.</p>
+                          </div>`
+                        : '<p role="alert" class="text-xs text-red-700">도태 추천을 불러오지 못했습니다. 새로고침해 주세요.</p>';
                     if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 50);
                     return {
                         title: `<div class="flex items-center gap-2"><i data-lucide="bar-chart-2" class="text-blue-500"></i> 산차별 모돈 현황</div>`,
-                        html: `<div class="flex flex-col gap-2.5 max-h-[65vh] overflow-y-auto no-scrollbar pb-2 px-1">${html || '<div class="text-center py-10 text-slate-400 font-bold text-xs bg-white rounded-2xl border border-dashed border-slate-200">등록된 모돈이 없습니다.</div>'}</div>`,
+                        html: `${legend}<div class="flex flex-col gap-2.5 max-h-[65vh] overflow-y-auto no-scrollbar pb-2 px-1">${html || '<div class="text-center py-10 text-slate-400 font-bold text-xs bg-white rounded-2xl border border-dashed border-slate-200">등록된 모돈이 없습니다.</div>'}</div>`,
                         hideSave: true
                     };
                 },

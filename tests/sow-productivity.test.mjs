@@ -7,6 +7,32 @@ const sow = (sowNo, history) => ({id:sowNo, sowNo, parity:4, currentStatus:'임�
 const analyze = (sows, mode='latest', includeZero=false) =>
     productivity.analyze(sows, mode, '2026-12-28', includeZero);
 
+test('산차별 카드에서 3회 30두 이하는 빨강, 그 외 2회 20두 미만은 주황으로 표시한다', () => {
+    const assess = (...totals) => productivity.cullAssessment(
+        sow('101',totals.map((total,i)=>record(i+1,total))), '2026-12-28');
+    assert.equal(assess(),null);
+    assert.equal(assess(7),null);
+    assert.equal(assess(0,9),null);
+    assert.equal(assess(9,11),null);
+    assert.deepEqual(assess(9,10),{count:2,total:19});
+    assert.deepEqual(assess(10,10,10),{count:3,total:30});
+    assert.deepEqual(assess(12,8,10),{count:3,total:30});
+    assert.deepEqual(assess(13,8,10),{count:2,total:18});
+    assert.equal(assess(11,10,10),null);
+    assert.deepEqual(assess(17,10,9,10),{count:3,total:29});
+    assert.deepEqual(assess(0,9,10),{count:2,total:19});
+    assert.equal(assess(5,7,'',8),null);
+});
+
+test('산차별 카드에서 미분만, 중복, 누락 산차와 미확인 기록은 실적으로 합산하지 않는다', () => {
+    const assess = history => productivity.cullAssessment(sow('102',history),'2026-12-28');
+    assert.equal(assess([record(1,6),{parity:2,date:'',total:7}]),null);
+    assert.equal(assess([record(1,6),record(2,8),record(2,9)]),null);
+    assert.equal(assess([record(1,6),record(3,8)]),null);
+    assert.equal(assess([record(1,6),{...record(2,7),totalBorn:8}]),null);
+    assert.deepEqual(assess([record(1,8),record(2,9),{parity:3,date:'',total:0}]),{count:2,total:17});
+});
+
 test('최근 두 분만의 총산자수만 더하고 20두는 제외한다', () => {
     const sows = [
         sow('11', [record(1, 16), {parity:4, date:''}, {parity:'3', date:'11/10', totalBorn:'11'}, record(2,8)]),
