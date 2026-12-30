@@ -12,18 +12,34 @@ input{border:1px solid #afc2da}button,a{border:0;background:#2153a5;color:white;
 button:disabled{opacity:.6}.alt{background:#e8effb;color:#16417d}.danger{background:#ffeded;color:#a72126}
 code,summary{overflow-wrap:anywhere}code{display:block;font-size:14px}strong{font-size:23px;letter-spacing:.06em;color:#08665b}
 [hidden]{display:none!important}#phase{background:#fff5d7;border-radius:12px;padding:12px;color:#7d4c00}
+#external p{line-height:1.55}#external hr{margin:22px 0;border:0;border-top:1px solid #d8e2ef}
+#external h2{font-size:17px}#registrationUrl{font-size:16px;color:#183251;background:#f6f9ff}
+#copyStatus{color:#08665b}a:focus-visible,button:focus-visible{outline:3px solid #dc8500;outline-offset:3px}
 </style>
 <script defer src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-<script defer src="/farm-session.js"></script><script defer src="/farm-device.js"></script></head>
+<script defer src="/farm-session.js"></script><script defer src="/farm-device.js?v=20261230-k1"></script></head>
 <body><main>
 <b>성암농장</b>
-<section>
+<section id="external" hidden aria-labelledby="externalTitle">
+<h1 id="externalTitle">농장 앱을 쓰는 브라우저에서 등록하세요</h1>
+<p>지금은 카카오톡 안에서 열려 있습니다. 기기 승인은 등록한 브라우저에서만 유효합니다.</p>
+<p id="handoff" role="status">자동으로 열리지 않으면 아래 버튼을 눌러 주세요.</p>
+<a id="openExternal">외부 브라우저로 열기</a>
+<hr>
+<h2>여전히 이 화면이 보이나요?</h2>
+<p id="menuHelp">카카오톡 메뉴에서 ‘다른 브라우저로 열기’를 선택하세요.</p>
+<small id="copyHelp">또는 아래 주소를 복사해 평소 농장 앱을 쓰는 브라우저의 주소창에 붙여 넣으세요.</small>
+<input id="registrationUrl" type="url" readonly aria-label="기기 등록 주소" aria-describedby="copyHelp" value="https://sungamfarm.netlify.app/devices.html">
+<button type="button" class="alt" id="copyAddress">등록 주소 복사</button>
+<small role="status" id="copyStatus"></small>
+</section>
+<section id="registration">
 <h1>기기 승인</h1>
 <p id="phase" hidden>기기 사전 등록 중입니다. 아직 기존 앱의 접근은 제한되지 않습니다.</p>
 <p id="state" role="status">이 브라우저의 등록 상태를 확인하고 있습니다.</p>
 <form id="enroll" hidden>
-<label for="label">기기 이름</label><input id="label" required maxlength="40" autocomplete="off" placeholder="예) 농장주 스마트폰">
+<label for="label">기기 이름</label><input id="label" required maxlength="40" autocomplete="off" placeholder="예) 김철수 스마트폰">
 <button>이 기기 등록 요청</button></form>
 <div id="details" hidden>
 <small>이 기기의 확인 코드</small><strong id="code"></strong>

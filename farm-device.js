@@ -3,6 +3,45 @@
   const el=id=>document.getElementById(id);
   const embedded=window.parent!==window;
   if(embedded && !new URLSearchParams(location.search).has('renew')){document.body.hidden=true;return;}
+  // Registration belongs to the browser that stores the signing key.
+  // Leave this webview before opening IndexedDB or attaching the enrollment handler.
+  const ua=navigator.userAgent||'';
+  if(/kakaotalk|kakao[\s_-]?talk\b|카카오톡/i.test(ua)){
+    if(embedded){
+      parent.postMessage({type:'farm-device',state:'denied'},location.origin);
+      return;
+    }
+    el('registration').hidden=true;
+    el('external').hidden=false;
+    const address='https://sungamfarm.netlify.app/devices.html';
+    const target='kakaotalk://web/openExternal?url='+encodeURIComponent(address+'?from=kakao');
+    el('openExternal').href=target;
+    if(/android/i.test(ua)){
+      el('menuHelp').textContent='카카오톡의 더보기(⋮) 메뉴에서 ‘다른 브라우저로 열기’를 선택하세요.';
+    }else if(/iPhone|iPad|iPod|Macintosh/i.test(ua)){
+      el('menuHelp').textContent='카카오톡의 공유 버튼이나 상단 주소 메뉴에서 평소 사용하는 브라우저로 여세요.';
+    }
+    el('copyAddress').onclick=async()=>{
+      try{
+        await navigator.clipboard.writeText(address);
+        el('copyStatus').textContent='주소를 복사했습니다. 평소 쓰는 브라우저의 주소창에 붙여 넣으세요.';
+      }catch{
+        const field=el('registrationUrl');
+        field.focus();field.select();
+        el('copyStatus').textContent='주소를 길게 누르고 복사를 선택하세요.';
+      }
+    };
+    // Use a fixed HTTPS destination. Never forward input, tokens, or a return URL.
+    // A returned link or a reload in the same webview must not loop.
+    if(new URLSearchParams(location.search).get('from')==='kakao')return;
+    try{
+      const flag='sungam-kakao-open';
+      if(sessionStorage.getItem(flag))return;
+      sessionStorage.setItem(flag,'1');
+    }catch{ /* The URL marker still protects the return path. */ }
+    try{location.assign(target);}catch{ /* The button and copy option stay visible. */ }
+    return;
+  }
   const manage=/^\/devices(?:\.html|\/)?$/.test(location.pathname);
   const format=s=>s.slice(0,12).toUpperCase().match(/.{4}/g).join(' ');
   const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
@@ -98,7 +137,7 @@
       }
       el('phase').hidden=data.enforce!==false;
       if(data.status==='new'){
-        message('새 기기입니다. 등록을 요청한 뒤 관리 스마트폰에서 승인해 주세요.');
+        message('평소 농장 앱을 여는 브라우저가 맞는지 확인한 다음 등록을 요청하세요. 농장주가 승인하면 사용할 수 있습니다.');
         el('enroll').hidden=false;return;
       }
       el('refresh').hidden=false;
