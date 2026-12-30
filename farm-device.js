@@ -81,6 +81,13 @@
       if(!response.ok)throw Object.assign(Error(),{status:response.status});
       return response.json();
     }
+    if(embedded&&action==='login'){
+      const menu=await post({action:'menu'}).catch(err=>{
+        if(err.status===400||err.status===403)return {status:'login'};
+        throw err;
+      });
+      if(menu.status==='active'&&Array.isArray(menu.apps))return menu;
+    }
     const {nonce,uid}=await post({action:'challenge'});
     if(!nonce||uid!==user.uid)throw Error();
     const key=encode(await crypto.subtle.exportKey('spki',pair.publicKey));

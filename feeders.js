@@ -52,7 +52,7 @@
     if(focusedDevice&&!$('historyDialog').open)document.querySelector(`[data-device="${focusedDevice}"]`)?.focus({preventScroll:true});
   }
   async function poll(){
-    if(state.busy)return;state.busy=true;const generation=state.generation;
+    if(document.hidden||state.busy)return;state.busy=true;const generation=state.generation;
     try{
       const response=await fetch('/.netlify/functions/feeders',{signal:AbortSignal.timeout(12000),cache:'no-store'});
       if(!response.ok)throw new Error('서버 연결 준비가 필요합니다.');
@@ -154,7 +154,15 @@
   document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{state.filter=b.dataset.filter;render();}));
   $('search').addEventListener('input',e=>{state.query=e.target.value.trim();render();});$('sort').addEventListener('change',e=>{state.sort=e.target.value;render();});
   $('clearFilters').onclick=()=>{state.room='all';state.filter='all';state.query='';$('search').value='';render();};
-  render();poll();setInterval(poll,15000);setInterval(render,30000);
+  let pollTimer;
+  function monitor(){
+    clearInterval(pollTimer);
+    if(document.hidden)return;
+    poll();
+    pollTimer=setInterval(poll,15000);
+  }
+  document.addEventListener('visibilitychange',monitor);
+  render();monitor();setInterval(render,30000);
   window.FeederSows.subscribe(({status,records})=>{
     state.sowStatus=status;if(records)state.sows=records;
     render();

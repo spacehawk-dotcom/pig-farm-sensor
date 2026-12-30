@@ -856,9 +856,85 @@
             };
 
             // --- 2. 기본 UI 제어 함수 ---
-            window.openModal = function(type, target) {
+            // Only the recent ten shipment dates are rendered on the dashboard.
+            // Never split a day at the preview boundary or export a limited result.
+            let previewStop, modalVersion = 0;
+            const detailStreams = new Map();
+            function applyShipments(s) {
+                state.shipments = s.docs.map(d => ({ ...d.data(), dbId: d.id })).sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
+                renderRecentShipments();
+            }
+            function fullRecords(kind) {
+                if (detailStreams.has(kind)) return detailStreams.get(kind);
+                const promise = new Promise((resolve,reject) => {
+                    const fail = err => {
+                        detailStreams.delete(kind);
+                        reject(err);
+                        console.warn('기록 동기화 중단', err.code);
+                    };
+                    db.collection(COLS[kind]).onSnapshot({includeMetadataChanges:true}, s => {
+                        if (s.metadata.fromCache) return;
+                        if (kind === 'SHIPMENTS') {
+                            if (previewStop) { previewStop(); previewStop = null; }
+                            applyShipments(s);
+                        } else {
+                            state.historyList = s.docs.map(d => ({date:d.id,...d.data()})).sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
+                            const history = document.getElementById('replacement-history');
+                            if (history) history.innerHTML = replacementHistoryHtml();
+                        }
+                        resolve();
+                    }, fail);
+                });
+                detailStreams.set(kind, promise);
+                return promise;
+            }
+            function watchRecentShipments() {
+                const size = 80;
+                const expand = () => fullRecords('SHIPMENTS').catch(() => utils.showToast('출하 내역을 확인하지 못했습니다.'));
+                previewStop = db.collection(COLS.SHIPMENTS).orderBy('date','desc').limit(size)
+                    .onSnapshot({includeMetadataChanges:true}, s => {
+                        if (!previewStop || s.metadata.fromCache) return;
+                        const dates = new Set(s.docs.map(d => d.data().date).filter(Boolean));
+                        if (s.size === size && dates.size <= 10) {
+                            expand();
+                            return;
+                        }
+                        applyShipments(s);
+                    }, err => {
+                        if (err.code === 'failed-precondition') expand();
+                        else utils.showToast('출하 내역을 확인하지 못했습니다.');
+                    });
+            }
+            function modalRecords(type, target) {
+                if (isLocalEnv) return;
+                if (type === 'daily_history' || type === 'replacement_stock') return fullRecords('HISTORY');
+                if (type === 'shipment_history' || type === 'shipment_log_export') return fullRecords('SHIPMENTS');
+                if (type === 'shipment_detail_confirmed' || type === 'shipment_detail_pending') {
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(target)) throw Error('출하 날짜를 확인하세요.');
+                    return db.collection(COLS.SHIPMENT_SUMMARIES).doc(target).get({source:'server'}).then(s => {
+                        state.shipmentSummaries[target] = s.exists ? s.data() : {};
+                    });
+                }
+            }
+
+            window.openModal = async function(type, target) {
                 try {
                     const renderer = window.modalRenderers[type]; if (!renderer) return;
+                    const version = ++modalVersion;
+                    const records = modalRecords(type, target);
+                    if (records) {
+                        let timer;
+                        utils.showToast('기록 확인 중…');
+                        try {
+                            await Promise.race([records,new Promise((_,reject) => {
+                                timer = setTimeout(() => reject(Error('timeout')), 15000);
+                            })]);
+                        } catch {
+                            if (version === modalVersion) utils.showToast('기록을 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.');
+                            return;
+                        } finally { clearTimeout(timer); }
+                        if (version !== modalVersion) return;
+                    }
                     const {title, html, hideSave} = renderer(target);
                     modalBatch = type === 'batch_settings' || type === 'pen_detail' ? findBatch(target.stage, target.batchId) : null;
                     document.getElementById('modal-content').scrollTop = 0;
@@ -895,6 +971,7 @@
             };
 
             window.closeModal = function() {
+                ++modalVersion;
                 if (resetting) return;
                 window.BatchTemperatureChart.destroy();
                 document.getElementById('modal-overlay').classList.add('hidden');
@@ -1040,14 +1117,8 @@
                     state.sowList = s.docs.map(d => { const data = d.data(); let st = data.currentStatus || '이유'; data.currentStatus = KOR_STATUS_MAP[String(st).toLowerCase().trim()] || st; data.parity = Number(data.parity) || 0; return { dbId: d.id, ...data }; }).sort((a, b) => String(a.sowNo || '').localeCompare(String(b.sowNo || '')));
                     window.updateSowCache(); renderExpectedFarrowing(); renderWeeklyNursing(); renderAlertSows(); renderStocks();
                 }, errLog);
-                db.collection(COLS.SHIPMENTS).onSnapshot(s => { state.shipments = s.docs.map(d => ({ dbId: d.id, ...d.data() })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); renderRecentShipments(); }, errLog);
-                db.collection(COLS.SHIPMENT_SUMMARIES).onSnapshot(s => { const summaries = {}; s.docs.forEach(d => summaries[d.id] = d.data()); state.shipmentSummaries = summaries; }, errLog);
+                if (!detailStreams.has('SHIPMENTS')) watchRecentShipments();
                 db.collection(COLS.ACCIDENTS).onSnapshot(s => { state.accidents = s.docs.map(d => ({ dbId: d.id, ...d.data() })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); renderDailyAccidents(); }, errLog);
-                db.collection(COLS.HISTORY).onSnapshot(s => {
-                    state.historyList = s.docs.map(d => ({ date: d.id, ...d.data() })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-                    const history = document.getElementById('replacement-history');
-                    if (history) history.innerHTML = replacementHistoryHtml();
-                }, errLog);
                 db.collection(COLS.WEANING_RECORDS).onSnapshot(s => { const records = {}; s.docs.forEach(d => records[d.id] = d.data()); state.weaningRecords = records; renderManualWeaning(); }, errLog);
                 db.collection(COLS.STOCKING_RECORDS).onSnapshot(s => { const records = {}; s.docs.forEach(d => records[d.id] = d.data()); state.stockingRecords = records; }, errLog);
             }
@@ -1086,8 +1157,10 @@
                                 boar: Number(saved.boar ?? state.stocks.boar) || 0, nursingPiglets,
                                 sow_pregnant: state.sowCache.sowPregnantCount, sow_nursing: nursingSows,
                                 sow_weaning: state.sowCache.sowWeaningCount, sow_return: state.sowCache.returnCount };
-                            const today = state.historyList.find(h => h.date === todayStr);
-                            if (today?.stocks?.sow !== undefined && Object.keys(totals).every(key => saved[key] === totals[key])) return;
+                            if (Object.keys(totals).every(key => saved[key] === totals[key])) {
+                                const day = await tx.get(db.doc(COLS.HISTORY + '/' + todayStr));
+                                if (day.data()?.stocks?.sow !== undefined) return;
+                            }
                             tx.set(current, totals, { merge: true });
                             tx.set(db.doc(`${COLS.HISTORY}/${todayStr}`), { stocks: { ...saved, ...totals }, updatedAt: new Date().toISOString() }, { merge: true });
                         });

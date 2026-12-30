@@ -29,15 +29,19 @@ export async function inspectCamera(db,mode,code,clock=Date.now){
   const exchange=mode==='exchange';
   const field=exchange?'ticketDigest':'watchDigest';
   const hash=digest(code);
-  const hits=await db.collection('sungam_devices').where(field,'==',hash).limit(1).get();
-  if(!hits.docs.length)return null;
-  const ref=hits.docs[0].ref;
+  const query=db.collection('sungam_devices').where(field,'==',hash).limit(1);
   return db.runTransaction(async tx=>{
-    const device=(await tx.get(ref)).data();
-    const pin=(await tx.get(db.doc('sungam_security/owner'))).data();
+    // The query itself participates in the transaction. No duplicate get by ID.
+    const [hit]=(await tx.get(query)).docs;
+    if(!hit)return null;
+    const ref=hit.ref,device=hit.data();
+    if(!device||device.status!=='active'||device[field]!==hash)return null;
+    // An explicit grant is sufficient. Implicit owner access always checks the pin.
+    if(!permissions(device).includes('cctv')){
+      const pin=(await tx.get(db.doc('sungam_security/owner'))).data();
+      if(!isOwner(ref.id,device,pin))return null;
+    }
     const now=clock();
-    if(!device||device.status!=='active'||device[field]!==hash||
-       !permissions(device,isOwner(ref.id,device,pin)).includes('cctv'))return null;
     if(!exchange)return device.watchEnds>now?{active:true}:null;
     if(!(device.ticketEnds>now&&device.until>now))return null;
     const grant=secret();

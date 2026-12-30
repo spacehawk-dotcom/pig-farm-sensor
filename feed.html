@@ -320,24 +320,6 @@
             }, []);
 
             useEffect(() => {
-                const initAuth = async () => {
-                    try {
-                        await auth.signInAnonymously();
-                        db.collection(FEED_ORDERS_COLLECTION_PATH).onSnapshot(
-                            snapshot => setOrders(snapshot.docs.map(doc => {
-                                const data = FeedWeights.normalizeOrder(doc.data());
-                                return data ? { id: doc.id, ...data } : null;
-                            }).filter(Boolean).sort((a,b) => b.date.localeCompare(a.date))),
-                            err => console.error("Firestore Error:", err)
-                        );
-                    } catch (e) {
-                        console.error("Auth Init Error:", e);
-                    }
-                };
-                initAuth();
-            }, []);
-
-            useEffect(() => {
                 auth.signInAnonymously().catch(err => console.warn("익명 로그인 실패:", err));
                 const unsubscribeAuth = auth.onAuthStateChanged((currentUser) => {
                     setUser(currentUser);
@@ -349,6 +331,13 @@
             useEffect(() => {
                 if (!user) return;
 
+                const unsubscribeOrders = db.collection(FEED_ORDERS_COLLECTION_PATH).onSnapshot(
+                    snapshot => setOrders(snapshot.docs.map(doc => {
+                        const data = FeedWeights.normalizeOrder(doc.data());
+                        return data ? { id: doc.id, ...data } : null;
+                    }).filter(Boolean).sort((a,b) => b.date.localeCompare(a.date))),
+                    err => console.error("Firestore Error:", err)
+                );
                 const unsubscribeWeaningRecords = db.collection(WEANING_RECORDS_COLLECTION_PATH)
                     .onSnapshot(
                         (snapshot) => {
@@ -381,6 +370,7 @@
                     );
 
                 return () => {
+                    unsubscribeOrders();
                     unsubscribeWeaningRecords();
                     unsubscribeWeaningBatches();
                     unsubscribeGrowerBatches();

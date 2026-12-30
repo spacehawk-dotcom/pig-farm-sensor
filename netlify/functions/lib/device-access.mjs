@@ -59,6 +59,17 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
   requireThat(validUid(uid) && body && typeof body==='object',400);
   const {action,target}=body, challenge=db.doc('sungam_challenges/'+uid);
   const ref=db.doc('sungam_devices/'+uid);
+  // A menu refresh can reuse the signed session without extending its expiry.
+  // This path never issues a session, an owner action or a camera grant.
+  if(action==='menu'){
+    if(enabled()||cookie?.uid!==uid)return {status:'login'};
+    return db.runTransaction(async tx=>{
+      const record=(await tx.get(ref)).data();
+      if(!validSession(record,cookie,clock()))return {status:'login'};
+      const pin=record.apps==null?(await tx.get(db.doc('sungam_security/owner'))).data():null;
+      return {status:'active',apps:permissions(record,isOwner(uid,record,pin))};
+    });
+  }
   if(action==='challenge'){
     const nonce=random();
     await db.runTransaction(async tx=>{

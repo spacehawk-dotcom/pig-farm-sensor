@@ -329,7 +329,10 @@
         );
 
         // 3. 사육현황 출하 기록 가져오기 (자동 연동)
-        const unsubShipments = db.collection(SHIPMENTS_COLLECTION_PATH).onSnapshot(
+        const since = new Date();
+        since.setFullYear(since.getFullYear() - 1);
+        const unsubShipments = db.collection(SHIPMENTS_COLLECTION_PATH)
+          .where('date', '>=', formatDate(since)).onSnapshot(
           (snapshot) => {
             const records = snapshot.docs.map(doc => doc.data());
             setShipments(records);
