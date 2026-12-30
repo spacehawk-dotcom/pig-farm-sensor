@@ -27,6 +27,12 @@
       if(key==='cctv'&&visible.has(key))link.href='/devices.html?view=cctv';
     }
   }
+  const gate=document.querySelector('script[data-apps][data-page]');
+  if(gate){
+    apply(gate.dataset.apps.split(','));
+    addEventListener('farm-permissions',event=>apply(event.detail));
+    return;
+  }
   let at=0;
   function refresh(){
     if(document.hidden||Date.now()-at<15000)return;

@@ -27,6 +27,18 @@ export async function authorized(db,req,uid){
   if(!cookie || (uid!==undefined && cookie.uid!==uid))return false;
   return validSession((await db.doc('sungam_devices/'+cookie.uid).get()).data(),cookie);
 }
+// Web pages are gated separately from the optional HA and database migration.
+export async function pageAccess(db,request,name,uid){
+  const ticket=session(request);
+  if(!ticket||(uid!==undefined&&uid!==ticket.uid))return null;
+  const record=(await db.doc('sungam_devices/'+ticket.uid).get()).data();
+  if(!validSession(record,ticket))return null;
+  const pin=record.apps==null&&record.fingerprint?
+    (await db.doc('sungam_security/owner').get()).data():null;
+  const apps=permissions(record,isOwner(ticket.uid,record,pin));
+  if(!validSession(record,ticket))return null;
+  return name==='admin'||apps.includes(name)?apps:false;
+}
 function proof(uid,body){
   const {action,nonce,key,signature,label='',target='',fingerprint=''}=body;
   requireThat(['request','login','list','approve','revoke','permissions','watch'].includes(action),400);
@@ -65,7 +77,7 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
     if(enabled()||cookie?.uid!==uid)return {status:'login'};
     return db.runTransaction(async tx=>{
       const record=(await tx.get(ref)).data();
-      if(!validSession(record,cookie,clock()))return {status:'login'};
+      if(!validSession(record,cookie,clock()+210000))return {status:'login'};
       const pin=record.apps==null?(await tx.get(db.doc('sungam_security/owner'))).data():null;
       return {status:'active',apps:permissions(record,isOwner(uid,record,pin))};
     });

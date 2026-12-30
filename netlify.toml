@@ -1,5 +1,14 @@
 [build]
   functions = "netlify/functions"
+  command = "node security/build-public.mjs"
+  publish = "farm-public"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Content-Security-Policy = "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
 
 [functions]
   node_bundler = "esbuild"
@@ -10,3 +19,6 @@
 
 [functions."feeders"]
   included_files = ["node_modules/**"]
+
+[functions."farm-page"]
+  included_files = ["*.html"]

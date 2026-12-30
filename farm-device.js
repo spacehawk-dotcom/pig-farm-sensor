@@ -110,7 +110,7 @@
       label.append(box,document.createTextNode(name));grid.append(label);boxes.push(box);
     }
     const help=document.createElement('small');
-    help.textContent='새 CCTV 시청 권한은 서버에서 확인합니다. 일반 앱은 현재 메뉴 표시만 바뀝니다. 근옥·윈치·시설은 기존 HA 인증이 필요합니다.';
+    help.textContent='새 CCTV 시청 권한은 서버에서 확인합니다. 일반 앱은 선택한 화면만 열 수 있습니다. 근옥·윈치·시설은 기존 HA 인증이 필요합니다.';
     const save=document.createElement('button');save.textContent='권한 저장';
     save.onclick=()=>{
       const apps=boxes.filter(b=>b.checked).map(b=>b.value);
@@ -167,8 +167,8 @@
       if(embedded){
         parent.postMessage({type:'farm-device',state:data.status,apps:data.apps},location.origin);return;
       }
-      el('phase').hidden=data.enforce!==false;
-      el('legacy').hidden=!watching;
+      el('phase').hidden=false;
+      el('legacy').hidden=true;
       if(data.status==='new'){
         message('평소 농장 앱을 여는 브라우저가 맞는지 확인한 다음 등록을 요청하세요. 농장주가 승인하면 사용할 수 있습니다.');
         el('enroll').hidden=false;return;
@@ -204,12 +204,15 @@
       el('allowed').textContent='선택된 앱 · '+(apps.map(k=>catalog[k]).join(', ')||'없음');
       el('camera').hidden=!apps.includes('cctv');
       el('legacy').hidden=!apps.includes('cctv');
-      if(!manage&&data.enforce){
+      if(!manage){
+        const page=location.pathname.slice(1).replace(/(\.html|\/)$/,'')||'index';
+        if(page!=='admin'&&!apps.includes(page)){location.replace('/devices.html?denied=1');return;}
         const last=Number(sessionStorage.getItem('farm-return'));
         if(Date.now()-last<10000)throw Error();
         sessionStorage.setItem('farm-return',String(Date.now()));
         location.reload();return;
       }
+      if(new URLSearchParams(location.search).has('denied'))message('이 기기에 허용되지 않은 화면입니다. 농장 앱 목록에서 허용된 앱을 선택하세요.');
       if(data.owner){
         el('saving').textContent=action==='permissions'?'앱 사용 권한을 저장했습니다.':'';
         renderDevices((await call('list')).devices);

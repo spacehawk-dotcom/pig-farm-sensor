@@ -1,3 +1,4 @@
+import {pageAccess,session,origin} from './lib/device-access.mjs';
 import {getApps,initializeApp,cert} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
 import store from './lib/feeder-store.cjs';
@@ -13,6 +14,8 @@ export default async function(request){
   const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   try{
     if(request.method==='GET'){
+      if(new URL(request.url).origin!==origin||!session(request)||!await pageAccess(database(),request,'feeders'))
+        return json({error:'승인된 기기만 조회할 수 있습니다.'},403);
       const params=new URL(request.url).searchParams,action=params.get('action');
       if(action==='history')return json(await store.readHistory(database(),{
         deviceId:params.get('deviceId'),sowId:params.get('sowId'),sessionId:params.get('sessionId'),cursor:params.get('cursor')
