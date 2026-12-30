@@ -196,6 +196,7 @@
       el('allowed').hidden=false;
       el('allowed').textContent='선택된 앱 · '+(apps.map(k=>catalog[k]).join(', ')||'없음');
       el('camera').hidden=!apps.includes('cctv');
+      el('legacy').hidden=!apps.includes('cctv');
       if(!manage&&data.enforce){
         const last=Number(sessionStorage.getItem('farm-return'));
         if(Date.now()-last<10000)throw Error();
