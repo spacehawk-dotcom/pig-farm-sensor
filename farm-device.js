@@ -1,0 +1,145 @@
+(() => {
+  'use strict';
+  const el=id=>document.getElementById(id);
+  const embedded=window.parent!==window;
+  if(embedded && !new URLSearchParams(location.search).has('renew')){document.body.hidden=true;return;}
+  const manage=/^\/devices(?:\.html|\/)?$/.test(location.pathname);
+  const format=s=>s.slice(0,12).toUpperCase().match(/.{4}/g).join(' ');
+  const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  function idb(req){
+    return new Promise((ok,fail)=>{
+      req.onsuccess=()=>ok(req.result);
+      req.onerror=()=>fail(req.error);
+    });
+  }
+  async function browserKey(create){
+    const req=indexedDB.open('sungam-device-v1',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('keys');
+    const db=await idb(req);
+    try{
+      const existing=await idb(db.transaction('keys').objectStore('keys').get('pair'));
+      if(existing||!create)return existing;
+      const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+      await new Promise((ok,fail)=>{
+        const tx=db.transaction('keys','readwrite');
+        tx.oncomplete=ok; tx.onabort=()=>fail(tx.error);
+        tx.objectStore('keys').add(pair,'pair');
+      });
+      return pair;
+    }finally{db.close();}
+  }
+  async function call(action,extra={}){
+    const pair=await browserKey(action==='request');
+    if(!pair)return {status:'new'};
+    const user=await window.FarmSession.user();
+    const token=await user.getIdToken();
+    async function post(body){
+      const response=await fetch('/.netlify/functions/devices',{
+        method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+        headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+        body:JSON.stringify(body),signal:globalThis.AbortSignal?.timeout?.(18000)
+      });
+      if(!response.ok)throw Object.assign(Error(),{status:response.status});
+      return response.json();
+    }
+    const {nonce,uid}=await post({action:'challenge'});
+    if(!nonce||uid!==user.uid)throw Error();
+    const key=encode(await crypto.subtle.exportKey('spki',pair.publicKey));
+    const {label='',target='',fingerprint=''}=extra;
+    const data=JSON.stringify(['sungam-v1',location.origin,uid,nonce,action,key,label,target,fingerprint]);
+    const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(data));
+    return post({action,nonce,key,label,target,fingerprint,signature:encode(sig)});
+  }
+  function renderDevices(devices){
+    const list=el('list');
+    list.replaceChildren();
+    if(!devices.length)list.textContent='다른 기기에서 등록을 요청하면 여기에 표시됩니다.';
+    for(const d of devices){
+      const card=document.createElement('article');
+      function add(tag,text,css=''){
+        const control=document.createElement(tag);
+        control.textContent=text;control.className=css;card.append(control);
+        return control;
+      }
+      const pending=d.status==='pending', revoked=d.status==='revoked';
+      const expired=pending && Date.now()-d.requested>=86400000;
+      add('h2',d.label);
+      add('small',(pending?(expired?'요청 만료':'승인 대기'):revoked?'해제됨':'승인됨')+' · '+new Date(d.lastSeen||d.requested).toLocaleString('ko-KR'));
+      const target={target:d.uid,fingerprint:d.fingerprint};
+      if(pending&&!expired){
+        add('button','확인 코드로 승인').onclick=()=>{
+          const entered=prompt('직접 확인한 기기의 화면에 표시된 12자리 코드를 입력하세요.');
+          if(entered===null)return;
+          if(entered.toUpperCase().replace(/\s/g,'')!==d.fingerprint.slice(0,12).toUpperCase()){
+            alert('코드가 일치하지 않아 승인하지 않았습니다.');return;
+          }
+          run('approve',target);
+        };
+      }else add('small','코드 '+format(d.fingerprint));
+      add('button',revoked?'해제 상태 다시 동기화':pending?'요청 거절':'승인 해제','danger').onclick=()=>{
+        if(confirm(d.label+' 기기의 접근을 차단하시겠습니까?'))run('revoke',target);
+      };
+      list.append(card);
+    }
+    el('manage').hidden=false;
+  }
+  let busy=false;
+  async function run(action='login',extra){
+    if(busy)return;
+    busy=true;
+    for(const id of ['refresh','enroll','manage','home','details'])el(id).hidden=true;
+    const message=text=>{el('state').textContent=text;};
+    message('기기 상태 확인 중…');
+    try{
+      let data=await call(action,extra);
+      if(['approve','revoke'].includes(action)||action==='request'&&data.status==='active')data=await call('login');
+      if(embedded){
+        parent.postMessage({type:'farm-device',state:data.status},location.origin);return;
+      }
+      el('phase').hidden=data.enforce!==false;
+      if(data.status==='new'){
+        message('새 기기입니다. 등록을 요청한 뒤 관리 스마트폰에서 승인해 주세요.');
+        el('enroll').hidden=false;return;
+      }
+      el('refresh').hidden=false;
+      el('details').hidden=false;
+      el('uid').textContent=data.uid;
+      el('fingerprint').textContent=data.fingerprint;
+      el('code').textContent=format(data.fingerprint);
+      if(data.status==='pending'){
+        message('승인 대기 중입니다. 관리 스마트폰에서 코드를 확인한 뒤 아래 버튼을 누르세요. 요청은 24시간 동안 유효합니다.');
+        if(Date.now()-data.requested>=86400000){
+          message('요청이 만료되었습니다. 기기 이름을 입력해 다시 요청하세요.');
+          el('enroll').hidden=false;
+        }
+        return;
+      }
+      if(data.status!=='active'){message('승인이 해제된 기기입니다. 농장주에게 문의하세요.');return;}
+      message(data.owner?'관리 스마트폰입니다. 아래에서 다른 기기를 승인하거나 해제할 수 있습니다.':'승인된 기기입니다. 사육기록을 조회하고 수정할 수 있습니다.');
+      el('home').hidden=false;
+      if(!manage&&data.enforce){
+        const last=Number(sessionStorage.getItem('farm-return'));
+        if(Date.now()-last<10000)throw Error();
+        sessionStorage.setItem('farm-return',String(Date.now()));
+        location.reload();return;
+      }
+      if(data.owner)renderDevices((await call('list')).devices);
+    }catch(e){
+      if(embedded){
+        parent.postMessage({type:'farm-device',state:[401,403,404].includes(e.status)?'denied':'offline'},location.origin);return;
+      }
+      el('refresh').hidden=false;
+      if(e.status===404){message('이 브라우저에서 새 등록 요청을 제출해 주세요.');el('enroll').hidden=false;}
+      else if(e.status===403)message('인증 정보가 일치하지 않습니다. 원래 등록한 브라우저에서 확인해 주세요.');
+      else if(e.status===409)message('요청이 만료되었거나 상태가 바뀌었습니다. 다시 확인해 주세요.');
+      else message('확인을 마치지 못했습니다. 인터넷과 쿠키 설정을 확인하고 다시 시도하세요. 승인 해제 중이었다면 목록에서 해제 상태를 다시 동기화해 주세요.');
+    }finally{busy=false;}
+  }
+  el('enroll').onsubmit=e=>{
+    e.preventDefault();
+    const label=el('label').value.trim();
+    if(label)run('request',{label});
+  };
+  el('refresh').onclick=()=>run();
+  run();
+})();

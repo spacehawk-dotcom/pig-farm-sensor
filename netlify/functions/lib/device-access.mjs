@@ -1,0 +1,126 @@
+import {createHash,createPublicKey,randomBytes,verify} from 'node:crypto';
+
+export const origin='https://sungamfarm.netlify.app';
+export const lifetime=10*60*1000;
+const validUid=value=>typeof value==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
+const random=()=>randomBytes(32).toString('base64url');
+const hash=value=>createHash('sha256').update(value).digest('hex');
+function requireThat(value,status=403){
+  if(!value) throw Object.assign(Error('Device authorization failed'),{status});
+}
+export function enabled(){
+  const mode=process.env.SUNGAM_DEVICE_MODE;
+  requireThat(!mode||['off','enroll','enforce'].includes(mode),503);
+  return mode==='enforce';
+}
+export function session(request){
+  const m=/(?:^|;\s*)__Host-sungam=([A-Za-z0-9_-]{1,128})\.([A-Za-z0-9_-]{43})(?:;|$)/.exec(request.headers.get('cookie')||'');
+  return m?{uid:m[1],digest:hash(m[2])}:null;
+}
+export function validSession(record,cookie,now=Date.now()){
+  return Boolean(cookie && record?.status==='active' && record.until>now &&
+    record.sessions?.some(s=>s.digest===cookie.digest && s.expires>now));
+}
+export async function authorized(db,req,uid){
+  const cookie=session(req);
+  if(!cookie || (uid!==undefined && cookie.uid!==uid))return false;
+  return validSession((await db.doc('sungam_devices/'+cookie.uid).get()).data(),cookie);
+}
+function proof(uid,body){
+  const {action,nonce,key,signature,label='',target='',fingerprint=''}=body;
+  requireThat(['request','login','list','approve','revoke'].includes(action),400);
+  requireThat(typeof nonce==='string' && /^[\w-]{43}$/.test(nonce) &&
+    typeof key==='string' && /^[\w-]{122}$/.test(key) &&
+    typeof signature==='string' && /^[\w-]{86}$/.test(signature),400);
+  requireThat(typeof label==='string' && label.length<=40 && !/[\p{C}]/u.test(label) &&
+    (action!=='request'||label.trim().length>0),400);
+  if(action==='approve'||action==='revoke'){
+    requireThat(validUid(target)&&target!==uid&&typeof fingerprint==='string'&&/^[a-f0-9]{64}$/.test(fingerprint),400);
+  }else requireThat(target==='' && fingerprint==='',400);
+  const der=Buffer.from(key,'base64url');
+  const data=JSON.stringify(['sungam-v1',origin,uid,nonce,action,key,label,target,fingerprint]);
+  let ok=false;
+  try{
+    const pub=createPublicKey({key:der,type:'spki',format:'der'});
+    ok=pub.asymmetricKeyDetails?.namedCurve==='prime256v1' &&
+       verify('sha256',Buffer.from(data),{key:pub,dsaEncoding:'ieee-p1363'},Buffer.from(signature,'base64url'));
+  }catch{}
+  requireThat(ok);
+  return hash(der);
+}
+export function mergeLease(previous,next){
+  return (previous?.version||0)>=next.version ? previous : next;
+}
+// Registry, challenges and the pinned owner are inaccessible to client SDKs.
+// Every state transition checks current state and consumes its challenge atomically.
+export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
+  requireThat(validUid(uid) && body && typeof body==='object',400);
+  const {action,target}=body, challenge=db.doc('sungam_challenges/'+uid);
+  const ref=db.doc('sungam_devices/'+uid);
+  if(action==='challenge'){
+    const nonce=random();
+    await db.runTransaction(async tx=>{
+      const existing=(await tx.get(challenge)).data()?.entries||[];
+      const now=clock(), entries=existing.filter(item=>item.expires>now).slice(-7);
+      entries.push({nonce,expires:now+90000});
+      tx.set(challenge,{entries});
+    });
+    return {nonce,uid};
+  }
+  const fingerprint=proof(uid,body);
+  const result=await db.runTransaction(async tx=>{
+    const entries=(await tx.get(challenge)).data()?.entries||[];
+    const current=(await tx.get(ref)).data();
+    const pin=(await tx.get(db.doc('sungam_security/owner'))).data();
+    const targetRef=target?db.doc('sungam_devices/'+target):null;
+    const other=targetRef?(await tx.get(targetRef)).data():null;
+    const now=clock();
+    requireThat(entries.some(e=>e.nonce===body.nonce && e.expires>now),409);
+    tx.set(challenge,{entries:entries.filter(e=>e.nonce!==body.nonce&&e.expires>now)});
+    requireThat(!current||current.fingerprint===fingerprint);
+    if(!current){
+      requireThat(action==='request',404);
+      tx.set(ref,{label:body.label.trim(),fingerprint,status:'pending',requested:now,version:0,until:0,sessions:[]});
+      return {status:'pending',fingerprint,uid,requested:now};
+    }
+    const owner=pin?.uid===uid && pin.fingerprint===fingerprint;
+    const self={status:current.status,label:current.label,uid,fingerprint,owner};
+    if(action==='request' && current.status==='pending' && now-current.requested>=86400000){
+      tx.update(ref,{requested:now,label:body.label.trim()});
+      return {...self,requested:now};
+    }
+    if(action==='request')return {...self,requested:current.requested};
+    if(action==='login'){
+      if(current.status!=='active' && !(owner&&current.status==='pending'))return {...self,requested:current.requested};
+      const token=random(), until=now+lifetime, version=current.version+1;
+      const sessions=current.sessions.filter(s=>s.expires>now && s.digest!==cookie?.digest).slice(-7);
+      sessions.push({digest:hash(token),expires:until});
+      tx.update(ref,{status:'active',sessions,until,version,lastSeen:now});
+      return {...self,status:'active',until,token,lease:{uid,until,version}};
+    }
+    requireThat(owner&&current.status==='active'&&cookie?.uid===uid&&validSession(current,cookie,now));
+    if(action==='list')return self;
+    requireThat(other&&other.fingerprint===body.fingerprint&&target!==pin.uid);
+    const version=other.version+1;
+    if(action==='approve'){
+      requireThat(other.status==='pending' && now-other.requested<86400000,409);
+      tx.update(targetRef,{status:'active',decided:now,version});
+      return {status:'approved'};
+    }
+    tx.update(targetRef,{status:'revoked',decided:now,version,sessions:[],until:0});
+    return {status:'revoked',lease:{uid:target,until:0,version}};
+  });
+  const {lease,token,...data}=result;
+  if(lease && mirror){
+    const actual=await mirror(lease.uid,{until:lease.until,version:lease.version});
+    requireThat(actual?.version===lease.version||actual?.version>lease.version&&actual.until>0&&lease.until>0,409);
+  }
+  if(action==='list'){
+    const list=await db.collection('sungam_devices').orderBy('requested','desc').get();
+    data.devices=list.docs.filter(d=>d.id!==uid).map(d=>{
+      const {label,status,fingerprint,requested,lastSeen}=d.data();
+      return {uid:d.id,label,status,fingerprint,requested,lastSeen};
+    });
+  }
+  return {...data,...(token?{setCookie:'__Host-sungam='+uid+'.'+token+'; Path=/; Max-Age='+lifetime/1000+'; Secure; HttpOnly; SameSite=Strict'}:{})};
+}
