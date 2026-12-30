@@ -1,3 +1,4 @@
+import {permissions,checkSelection,isOwner,issueCamera,clearCamera} from './farm-policy.mjs';
 import {createHash,createPublicKey,randomBytes,verify} from 'node:crypto';
 
 export const origin='https://sungamfarm.netlify.app';
@@ -28,17 +29,18 @@ export async function authorized(db,req,uid){
 }
 function proof(uid,body){
   const {action,nonce,key,signature,label='',target='',fingerprint=''}=body;
-  requireThat(['request','login','list','approve','revoke'].includes(action),400);
+  requireThat(['request','login','list','approve','revoke','permissions','watch'].includes(action),400);
   requireThat(typeof nonce==='string' && /^[\w-]{43}$/.test(nonce) &&
     typeof key==='string' && /^[\w-]{122}$/.test(key) &&
     typeof signature==='string' && /^[\w-]{86}$/.test(signature),400);
   requireThat(typeof label==='string' && label.length<=40 && !/[\p{C}]/u.test(label) &&
     (action!=='request'||label.trim().length>0),400);
-  if(action==='approve'||action==='revoke'){
+  if(action==='permissions')requireThat(checkSelection(body.apps),400);
+  if(action==='approve'||action==='revoke'||action==='permissions'){
     requireThat(validUid(target)&&target!==uid&&typeof fingerprint==='string'&&/^[a-f0-9]{64}$/.test(fingerprint),400);
   }else requireThat(target==='' && fingerprint==='',400);
   const der=Buffer.from(key,'base64url');
-  const data=JSON.stringify(['sungam-v1',origin,uid,nonce,action,key,label,target,fingerprint]);
+  const data=JSON.stringify(['sungam-v1',origin,uid,nonce,action,key,label,target,fingerprint,...(action==='permissions'?[body.apps]:[])]);
   let ok=false;
   try{
     const pub=createPublicKey({key:der,type:'spki',format:'der'});
@@ -83,8 +85,8 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
       tx.set(ref,{label:body.label.trim(),fingerprint,status:'pending',requested:now,version:0,until:0,sessions:[]});
       return {status:'pending',fingerprint,uid,requested:now};
     }
-    const owner=pin?.uid===uid && pin.fingerprint===fingerprint;
-    const self={status:current.status,label:current.label,uid,fingerprint,owner};
+    const owner=isOwner(uid,current,pin);
+    const self={status:current.status,label:current.label,uid,fingerprint,owner,apps:permissions(current,owner)};
     if(action==='request' && current.status==='pending' && now-current.requested>=86400000){
       tx.update(ref,{requested:now,label:body.label.trim()});
       return {...self,requested:now};
@@ -98,16 +100,28 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
       tx.update(ref,{status:'active',sessions,until,version,lastSeen:now});
       return {...self,status:'active',until,token,lease:{uid,until,version}};
     }
-    requireThat(owner&&current.status==='active'&&cookie?.uid===uid&&validSession(current,cookie,now));
+    requireThat(current.status==='active'&&cookie?.uid===uid&&validSession(current,cookie,now));
+    if(action==='watch'){
+      requireThat(self.apps.includes('cctv'));
+      const {ticket,fields}=issueCamera(now);
+      tx.update(ref,fields);
+      return {ticket};
+    }
+    requireThat(owner);
     if(action==='list')return self;
     requireThat(other&&other.fingerprint===body.fingerprint&&target!==pin.uid);
     const version=other.version+1;
+    if(action==='permissions'){
+      requireThat(other.status==='active',409);
+      tx.update(targetRef,{apps:body.apps.join(','),permissionsChanged:now,...(!body.apps.includes('cctv')?clearCamera:{})});
+      return {status:'saved'};
+    }
     if(action==='approve'){
       requireThat(other.status==='pending' && now-other.requested<86400000,409);
       tx.update(targetRef,{status:'active',decided:now,version});
       return {status:'approved'};
     }
-    tx.update(targetRef,{status:'revoked',decided:now,version,sessions:[],until:0});
+    tx.update(targetRef,{status:'revoked',decided:now,version,sessions:[],until:0,...clearCamera});
     return {status:'revoked',lease:{uid:target,until:0,version}};
   });
   const {lease,token,...data}=result;
@@ -119,7 +133,7 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
     const list=await db.collection('sungam_devices').orderBy('requested','desc').get();
     data.devices=list.docs.filter(d=>d.id!==uid).map(d=>{
       const {label,status,fingerprint,requested,lastSeen}=d.data();
-      return {uid:d.id,label,status,fingerprint,requested,lastSeen};
+      return {uid:d.id,label,status,fingerprint,requested,lastSeen,apps:permissions(d.data())};
     });
   }
   return {...data,...(token?{setCookie:'__Host-sungam='+uid+'.'+token+'; Path=/; Max-Age='+lifetime/1000+'; Secure; HttpOnly; SameSite=Strict'}:{})};

@@ -85,9 +85,32 @@
     if(!nonce||uid!==user.uid)throw Error();
     const key=encode(await crypto.subtle.exportKey('spki',pair.publicKey));
     const {label='',target='',fingerprint=''}=extra;
-    const data=JSON.stringify(['sungam-v1',location.origin,uid,nonce,action,key,label,target,fingerprint]);
+    const data=JSON.stringify(['sungam-v1',location.origin,uid,nonce,action,key,label,target,fingerprint,...(action==='permissions'?[extra.apps]:[])]);
     const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(data));
-    return post({action,nonce,key,label,target,fingerprint,signature:encode(sig)});
+    return post({action,nonce,key,label,target,fingerprint,...(action==='permissions'?{apps:extra.apps}:{}),signature:encode(sig)});
+  }
+  const catalog={index:'사육현황',onepass:'출하',report:'성적',temp:'온도점검',feed:'사료',feeders:'급이현황',memo:'농장 일지',pigmom:'모돈 관리',breeding:'사양 지침',env:'환경',trace:'이력제 신고',kunok:'근옥 제어',winch:'윈치 제어',facilities:'시설 관리',files:'농장 자료',cctv:'CCTV 시청'};
+  const watching=manage&&new URLSearchParams(location.search).get('view')==='cctv';
+  function grants(add,d,target){
+    const details=add('details','','appset');
+    const summary=document.createElement('summary');
+    summary.textContent='앱 사용 권한 · '+d.apps.length+'개 선택';
+    const grid=document.createElement('div');grid.className='grants';
+    const boxes=[];
+    for(const [key,name] of Object.entries(catalog)){
+      const label=document.createElement('label'),box=document.createElement('input');
+      box.type='checkbox';box.value=key;box.checked=d.apps.includes(key);
+      label.append(box,document.createTextNode(name));grid.append(label);boxes.push(box);
+    }
+    const help=document.createElement('small');
+    help.textContent='새 CCTV 시청 권한은 서버에서 확인합니다. 일반 앱은 현재 메뉴 표시만 바뀝니다. 근옥·윈치·시설은 기존 HA 인증이 필요합니다.';
+    const save=document.createElement('button');save.textContent='권한 저장';
+    save.onclick=()=>{
+      const apps=boxes.filter(b=>b.checked).map(b=>b.value);
+      if(apps.includes('cctv')&&!d.apps.includes('cctv')&&!confirm(d.label+' 기기에 농장 CCTV 전체 시청을 허용할까요?'))return;
+      run('permissions',{...target,apps});
+    };
+    details.append(summary,grid,help,save);
   }
   function renderDevices(devices){
     const list=el('list');
@@ -115,6 +138,7 @@
           run('approve',target);
         };
       }else add('small','코드 '+format(d.fingerprint));
+      if(d.status==='active'&&Array.isArray(d.apps))grants(add,d,target);
       add('button',revoked?'해제 상태 다시 동기화':pending?'요청 거절':'승인 해제','danger').onclick=()=>{
         if(confirm(d.label+' 기기의 접근을 차단하시겠습니까?'))run('revoke',target);
       };
@@ -126,16 +150,18 @@
   async function run(action='login',extra){
     if(busy)return;
     busy=true;
-    for(const id of ['refresh','enroll','manage','home','details'])el(id).hidden=true;
+    for(const id of ['refresh','enroll','manage','home','details','camera','launcher','allowed','legacy'])el(id).hidden=true;
     const message=text=>{el('state').textContent=text;};
     message('기기 상태 확인 중…');
     try{
+      if(action==='permissions')await call('login');
       let data=await call(action,extra);
-      if(['approve','revoke'].includes(action)||action==='request'&&data.status==='active')data=await call('login');
+      if(['approve','revoke','permissions'].includes(action)||action==='request'&&data.status==='active')data=await call('login');
       if(embedded){
-        parent.postMessage({type:'farm-device',state:data.status},location.origin);return;
+        parent.postMessage({type:'farm-device',state:data.status,apps:data.apps},location.origin);return;
       }
       el('phase').hidden=data.enforce!==false;
+      el('legacy').hidden=!watching;
       if(data.status==='new'){
         message('평소 농장 앱을 여는 브라우저가 맞는지 확인한 다음 등록을 요청하세요. 농장주가 승인하면 사용할 수 있습니다.');
         el('enroll').hidden=false;return;
@@ -154,15 +180,32 @@
         return;
       }
       if(data.status!=='active'){message('승인이 해제된 기기입니다. 농장주에게 문의하세요.');return;}
-      message(data.owner?'관리 스마트폰입니다. 아래에서 다른 기기를 승인하거나 해제할 수 있습니다.':'승인된 기기입니다. 사육기록을 조회하고 수정할 수 있습니다.');
-      el('home').hidden=false;
+      const apps=data.apps||[];
+      el('launcher').hidden=false;
+      el('home').hidden=!apps.includes('index');
+      if(watching){
+        if(!apps.includes('cctv')){
+          message('이 기기는 CCTV 자동 접속 권한이 없습니다. 농장주에게 권한을 요청하세요.');return;
+        }
+        message('농장 내부망의 CCTV로 연결합니다. Tailscale이 켜져 있어야 합니다.');
+        const {ticket}=await call('watch');
+        if(!/^[a-zA-Z0-9_-]{43}$/.test(ticket))throw Error();
+        location.replace('http://homeassistant.tail27954d.ts.net:8946/#'+ticket);return;
+      }
+      message(data.owner?'관리 스마트폰입니다. 기기별 앱 권한을 선택하고 저장하세요.':'승인된 기기입니다.');
+      el('allowed').hidden=false;
+      el('allowed').textContent='선택된 앱 · '+(apps.map(k=>catalog[k]).join(', ')||'없음');
+      el('camera').hidden=!apps.includes('cctv');
       if(!manage&&data.enforce){
         const last=Number(sessionStorage.getItem('farm-return'));
         if(Date.now()-last<10000)throw Error();
         sessionStorage.setItem('farm-return',String(Date.now()));
         location.reload();return;
       }
-      if(data.owner)renderDevices((await call('list')).devices);
+      if(data.owner){
+        el('saving').textContent=action==='permissions'?'앱 사용 권한을 저장했습니다.':'';
+        renderDevices((await call('list')).devices);
+      }
     }catch(e){
       if(embedded){
         parent.postMessage({type:'farm-device',state:[401,403,404].includes(e.status)?'denied':'offline'},location.origin);return;
