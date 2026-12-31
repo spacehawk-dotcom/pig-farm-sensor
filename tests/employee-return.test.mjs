@@ -9,7 +9,7 @@ const google='Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 GSA/350.0 Mobile/15E148 
 const safari='Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/18.3 Mobile/15E148 Safari/604.1';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function open({ua=safari,path='/admin',keys=[],remembered=false,status='active',storage=true,challengeError=false}={}){
+async function open({ua=safari,path='/index',keys=[],remembered=false,status='active',apps=['index'],storage=true,challengeError=false,restore}={}){
   const nodes={},moves=[],calls=[],copied=[];
   for(const [tag,id] of html.matchAll(/<[^>]+ id="([^"]+)"[^>]*>/g))
     nodes[id]={hidden:tag.includes(' hidden')};
@@ -34,7 +34,10 @@ async function open({ua=safari,path='/admin',keys=[],remembered=false,status='ac
     fetch:async(_,options)=>{
       const {action}=JSON.parse(options.body);calls.push(action);
       if(challengeError&&action==='challenge')return {ok:false,status:404};
-      return {ok:true,json:async()=>({uid:'employee',nonce:'test',fingerprint:'a'.repeat(64),status,apps:['index']})};
+      if(action==='restore'&&restore)status=restore;
+      if(action==='restore'&&status==='conflict')return {ok:false,status:403};
+      if(action==='login'&&status==='unknown')return {ok:false,status:404};
+      return {ok:true,json:async()=>({uid:'employee',nonce:'test',fingerprint:'a'.repeat(64),status,apps})};
     }
   };
   vm.runInNewContext(source,context);
@@ -47,7 +50,7 @@ test('unregistered embedded browsers offer a fixed external URL without requesti
     assert.equal(nodes.external.hidden,false);
     assert.equal(nodes.enroll.onsubmit,undefined);
     await nodes.copyAddress.onclick();
-    assert.deepEqual(copied,['https://sungamfarm.netlify.app/admin']);
+    assert.deepEqual(copied,['https://sungamfarm.netlify.app/index']);
     assert.deepEqual(calls,[]);
   }
 });
@@ -58,12 +61,16 @@ test('stored approval in a Google app browser still signs instead of prompting a
   assert.ok(f.nodes.enroll.hidden);
 });
 test('signed employee returns from registration bookmark, explicit management remains available',async()=>{
-  for(const [path,expected] of [['/devices.html',['/admin']],['/devices.html?manage=1',[]],['/devices.html?denied=1',[]]]){
+  for(const [path,expected] of [['/devices.html',['/index']],['/devices.html?manage=1',[]],['/devices.html?denied=1',[]]]){
     const f=await open({path,keys:[{}]});
     assert.deepEqual(f.moves,expected);
     assert.deepEqual(f.calls,['challenge','manage']);
     assert.ok(f.nodes.enroll.hidden);
   }
+});
+test('employees without livestock access return to their app list',async()=>{
+  const f=await open({path:'/devices.html',keys:[{}],apps:['feed']});
+  assert.deepEqual(f.moves,['/admin']);
 });
 test('one empty read after resume is retried and the local hint alone never authorizes',async()=>{
   const restored=await open({remembered:true,keys:[undefined,{}]});
@@ -73,6 +80,23 @@ test('one empty read after resume is retried and the local hint alone never auth
   assert.deepEqual(lost.calls,[]);
   assert.deepEqual(lost.moves,[]);
   assert.equal(lost.nodes.enroll.hidden,false);
+  assert.match(lost.nodes.state.textContent,/기기 키를 찾지 못했습니다/);
+});
+test('fresh anonymous identity or duplicate pending request restores only after another login',async()=>{
+  for(const status of ['unknown','pending']){
+    const f=await open({keys:[{},{},{}],status,restore:'active'});
+    assert.deepEqual(f.calls,['challenge','login','challenge','restore','challenge','login']);
+    assert.deepEqual(f.moves,['reload']);
+    assert.ok(f.nodes.enroll.hidden);
+  }
+  const conflict=await open({keys:[{},{}],status:'unknown',restore:'conflict'});
+  assert.ok(conflict.nodes.enroll.hidden);
+  assert.deepEqual(conflict.moves,[]);
+  assert.match(conflict.nodes.state.textContent,/관리자/);
+  const missing=await open({keys:[{},{}],status:'unknown',restore:'missing'});
+  assert.equal(missing.nodes.enroll.hidden,false);
+  assert.match(missing.nodes.state.textContent,/일치하는 등록 기록이 없습니다/);
+  assert.ok(!missing.calls.includes('request'));
 });
 test('storage failure, missing endpoint and revocation cannot cause automatic re-enrollment',async()=>{
   const f=await open({storage:false});

@@ -50,7 +50,7 @@ export async function pageGrant(db,request,name,uid){
 }
 function proof(uid,body){
   const {action,nonce,key,signature,label='',target='',fingerprint=''}=body;
-  requireThat(['request','login','manage','list','approve','revoke','permissions'].includes(action),400);
+  requireThat(['request','login','manage','restore','list','approve','revoke','permissions'].includes(action),400);
   requireThat(typeof nonce==='string' && /^[\w-]{43}$/.test(nonce) &&
     typeof key==='string' && /^[\w-]{122}$/.test(key) &&
     typeof signature==='string' && /^[\w-]{86}$/.test(signature),400);
@@ -75,8 +75,47 @@ export function mergeLease(previous,next){
   return (previous?.version||0)>=next.version ? previous : next;
 }
 function deviceSummary(uid,record){
-  const {label,status,fingerprint,requested,lastSeen}=record;
-  return {uid,label,status,fingerprint,requested,lastSeen,apps:permissions(record)};
+  const {label,status,fingerprint,requested,lastSeen,decided,restored}=record;
+  return {uid,label,status,fingerprint,requested,lastSeen,decided,restored,apps:permissions(record)};
+}
+
+// Only a fresh proof made by the original browser key can reconnect an
+// anonymous Firebase identity. Neither the display name nor a short code
+// participates. The owner pin is never transferred. This action cannot
+// issue a session: a separate signed login rechecks the destination.
+async function restoreDevice({db,tx,ref,uid,current,pin,fingerprint,now}){
+  if(current?.status==='active')return {status:'active'};
+  requireThat(!current||current.status==='pending');
+  requireThat(uid!==pin?.uid&&fingerprint!==pin?.fingerprint);
+  const matches=await tx.get(db.collection('sungam_devices').where('fingerprint','==',fingerprint).limit(10));
+  const others=matches.docs.filter(d=>d.id!==uid);
+  if(!others.length)return {status:current?'pending':'missing'};
+  requireThat(matches.docs.length<10&&others.every(d=>d.id!==pin?.uid&&
+    d.data().fingerprint===fingerprint&&['active','pending'].includes(d.data().status)));
+  const active=others.filter(d=>d.data().status==='active');
+  // Conflicting approvals require manual review. A pending request alone
+  // remains pending even when its underlying anonymous account changes.
+  requireThat(active.length<=1);
+  if(!active.length&&current)return {status:'pending'};
+  const source=(active[0]||others[0]).data();
+  const next={
+    fingerprint,label:source.label,requested:source.requested,status:source.status,
+    version:Math.max(current?.version||0,source.version||0)+1,
+    sessions:[],until:0,restored:now
+  };
+  for(const field of ['apps','permissionsChanged','decided','lastSeen']){
+    if(source[field]!==undefined)next[field]=source[field];
+  }
+  for(const doc of others){
+    const old=doc.data();
+    tx.update(doc.ref,{status:'replaced',previousFingerprint:fingerprint,fingerprint:null,
+      replaced:now,version:(old.version||0)+1,until:0,sessions:[],...clearCamera});
+    if(old.status==='active'&&old.until>now){
+      next.retiredLease={uid:doc.id,version:(old.version||0)+1,until:old.until};
+    }
+  }
+  tx.set(ref,next);
+  return {status:next.status,retiredLease:next.retiredLease};
 }
 // Registry, challenges and the pinned owner are inaccessible to client SDKs.
 // Every state transition checks current state and consumes its challenge atomically.
@@ -117,8 +156,11 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
     const entries=challenges?.entries||[];
     const now=clock();
     requireThat(entries.some(e=>e.nonce===body.nonce && e.expires>now),409);
-    tx.set(challenge,{entries:entries.filter(e=>e.nonce!==body.nonce&&e.expires>now)});
     requireThat(!current||current.fingerprint===fingerprint);
+    const restored=action==='restore'?
+      await restoreDevice({db,tx,ref,uid,current,pin,fingerprint,now}):null;
+    tx.set(challenge,{entries:entries.filter(e=>e.nonce!==body.nonce&&e.expires>now)});
+    if(restored)return restored;
     if(!current){
       requireThat(action==='request',404);
       tx.set(ref,{label:body.label.trim(),fingerprint,status:'pending',requested:now,version:0,until:0,sessions:[]});
@@ -137,7 +179,7 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
       const sessions=current.sessions.filter(s=>s.expires>now && s.digest!==cookie?.digest).slice(-7);
       sessions.push({digest:hash(token),expires:until});
       tx.update(ref,{status:'active',sessions,until,version,lastSeen:now});
-      return {...self,status:'active',until,token,lease:{uid,until,version}};
+      return {...self,status:'active',until,token,lease:{uid,until,version},retiredLease:current.retiredLease};
     }
     requireThat(current.status==='active'&&cookie?.uid===uid&&validSession(current,cookie,now));
     requireThat(owner);
@@ -152,12 +194,16 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
     if(action==='approve'){
       requireThat(other.status==='pending' && now-other.requested<86400000,409);
       tx.update(targetRef,{status:'active',decided:now,version});
-      return {status:'approved',device:deviceSummary(target,{...other,status:'active'})};
+      return {status:'approved',device:deviceSummary(target,{...other,status:'active',decided:now})};
     }
     tx.update(targetRef,{status:'revoked',decided:now,version,sessions:[],until:0,...clearCamera});
     return {status:'revoked',lease:{uid:target,until:0,version}};
   });
-  const {lease,token,...data}=result;
+  const {lease,token,retiredLease,...data}=result;
+  if(mirror&&retiredLease?.until>clock()){
+    const cleared=await mirror(retiredLease.uid,{version:retiredLease.version,until:0});
+    requireThat(cleared?.version>=retiredLease.version&&cleared.until===0,503);
+  }
   if(lease && mirror){
     const actual=await mirror(lease.uid,{until:lease.until,version:lease.version});
     requireThat(actual?.version===lease.version||actual?.version>lease.version&&actual.until>0&&lease.until>0,409);
@@ -166,7 +212,7 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
   // a roster. Ordinary logins and embedded session checks never request it.
   if(action==='list'||(action==='manage'&&token&&data.owner&&data.status==='active')){
     const list=await db.collection('sungam_devices').orderBy('requested','desc').get();
-    data.devices=list.docs.filter(d=>d.id!==uid).map(d=>deviceSummary(d.id,d.data()));
+    data.devices=list.docs.filter(d=>d.id!==uid&&d.data().status!=='replaced').map(d=>deviceSummary(d.id,d.data()));
   }
   return {...data,...(token?{setCookie:'__Host-sungam='+uid+'.'+token+'; Path=/; Max-Age='+lifetime/1000+'; Secure; HttpOnly; SameSite=Strict'}:{})};
 }

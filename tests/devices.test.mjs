@@ -42,7 +42,80 @@ test('enforced publication contains only registration HTML, fails closed on stal
 });
 
 import {config,servePage} from '../netlify/functions/farm-page.mjs';
-import {origin,session} from '../netlify/functions/lib/device-access.mjs';
+import {origin,session,access,authorized} from '../netlify/functions/lib/device-access.mjs';
+import {webcrypto,createHash} from 'node:crypto';
+
+async function recoveryFixture(){
+  const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+  const der=Buffer.from(await webcrypto.subtle.exportKey('spki',pair.publicKey));
+  const fingerprint=createHash('sha256').update(der).digest('hex'),key=der.toString('base64url');
+  const pin={uid:'owner',fingerprint:'other'};
+  const records=new Map([['sungam_security/owner',pin]]),leases=new Map();
+  const path=id=>'sungam_devices/'+id;
+  const doc=id=>({id,get:()=>snapshot(id)});
+  const snapshot=id=>({ref:doc(id),id:id.split('/')[1],data:()=>records.get(id)});
+  const db={doc,collection:name=>({where:(field,op,value)=>{
+    assert.deepEqual([name,field,op],['sungam_devices','fingerprint','==']);
+    return {limit:n=>({docs:[...records.keys()].filter(id=>id.startsWith(name+'/')&&
+      records.get(id)[field]===value).slice(0,n).map(snapshot)})};
+  }}),runTransaction:async cb=>{
+    const writes=new Map();
+    const result=await cb({get:ref=>ref.docs?ref:snapshot(ref.id),set:(ref,d)=>writes.set(ref.id,d),
+      update:(ref,d)=>writes.set(ref.id,{...records.get(ref.id),...d})});
+    for(const [id,value] of writes)records.set(id,value);
+    return result;
+  }};
+  const send=body=>access({db,body,uid:'fresh',mirror:(id,lease)=>{leases.set(id,lease);return lease}});
+  async function sign(action){
+    const {nonce}=await send({action:'challenge'});
+    const data=JSON.stringify(['sungam-v1',origin,'fresh',nonce,action,key,'','','']);
+    const signature=Buffer.from(await webcrypto.subtle.sign(
+      {name:'ECDSA',hash:'SHA-256'},pair.privateKey,Buffer.from(data))).toString('base64url');
+    return {nonce,action,key,signature};
+  }
+  function add(id,status,fields={}){
+    records.set(path(id),{status,label:'employee',fingerprint,version:3,requested:1,
+      sessions:[],until:0,...fields});
+  }
+  return {add,read:id=>records.get(path(id)),pin,send,sign,db,leases};
+}
+test('original employee proof restores a changed identity, preserves restrictions and invalidates old sessions',async()=>{
+  const f=await recoveryFixture();
+  const req=cookie=>new Request(origin,{headers:{cookie}});
+  const old=req('__Host-sungam=old.'+'a'.repeat(43)),until=Date.now()+60000;
+  f.add('old','active',{apps:'index',decided:2,until,sessions:[{digest:session(old).digest,expires:until}]});
+  f.add('fresh','pending');
+  f.add('unrelated','active',{fingerprint:'different'});
+  assert.ok(await authorized(f.db,old));
+  const proof=await f.sign('restore');
+  const result=await f.send(proof);
+  assert.deepEqual(result,{status:'active'});
+  assert.equal(f.read('fresh').decided,2);
+  assert.equal(f.read('fresh').until,0);
+  assert.equal(f.read('unrelated').status,'active');
+  assert.equal(f.leases.get('old').until,0);
+  assert.ok(!await authorized(f.db,old));
+  await assert.rejects(f.send(proof),{status:409});
+  const login=await f.send(await f.sign('login'));
+  assert.deepEqual(login.apps,['index']);
+  assert.ok(await authorized(f.db,req(login.setCookie),'fresh'));
+});
+test('same name, pending, revoked, ambiguous and owner records cannot grant access by recovery',async()=>{
+  for(const kind of ['different','pending','revoked','duplicate','owner','wrongKey']){
+    const f=await recoveryFixture();
+    f.add('old',['pending','revoked'].includes(kind)?kind:'active',kind==='different'?{fingerprint:'other-key'}:{});
+    if(kind==='owner')Object.assign(f.pin,{uid:'old',fingerprint:f.read('old').fingerprint});
+    if(kind==='duplicate')f.add('duplicate','active');
+    if(kind==='wrongKey')f.add('fresh','pending',{fingerprint:'other-key'});
+    const proof=await f.sign('restore');
+    await assert.rejects(f.send({...proof,action:'login'}),{status:403});
+    if(kind==='different'||kind==='pending'){
+      assert.equal((await f.send(proof)).status,kind==='pending'?'pending':'missing');
+    }else await assert.rejects(f.send(proof),{status:403});
+    assert.notEqual(f.read('fresh')?.status,'active');
+    assert.equal(f.leases.size,0);
+  }
+});
 test('all application URLs enforce a session on the server including direct and clean links',async()=>{
   const before=process.env.SUNGAM_DEVICE_MODE;
   process.env.SUNGAM_DEVICE_MODE='enforce';
