@@ -84,7 +84,7 @@ async function getFarmData(collection, batchNumber) {
 
 exports.handler = async (event, context) => {
     if (!ACCESS_ID || !ACCESS_SECRET) {
-        return { statusCode: 500, body: JSON.stringify({ error: "Netlify 금고에 환경변수가 없습니다!" }) };
+        return { statusCode: 503, body: JSON.stringify({ error: "센서 수집 설정 확인 필요" }) };
     }
 
     const devices = [
@@ -116,9 +116,7 @@ exports.handler = async (event, context) => {
                     timestamp: new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
                 };
             } catch (err) {
-                // 에러 발생 시 원인을 화면에 표시
-                let errorReason = err.message || "연결실패";
-                if (errorReason.includes("function not support")) errorReason = "수면모드";
+                const errorReason = String(err.message).includes("function not support") ? "수면모드" : "연결실패";
                 
                 results[device.name] = { 
                     temp: "--", humi: "--", 
@@ -130,9 +128,9 @@ exports.handler = async (event, context) => {
         await axios.patch(`https://sungamfarm-default-rtdb.firebaseio.com/sensor_logs.json`, results);
         await axios.put(`https://sungamfarm-default-rtdb.firebaseio.com/history_logs/${Date.now()}.json`, results);
         
-        return { statusCode: 200, body: JSON.stringify({ message: "완료", data: results }) };
+        return { statusCode: 200, body: JSON.stringify({ message: "완료" }) };
     } catch (error) {
-        console.error("서버 에러 발생:", error.message);
-        return { statusCode: 500, body: JSON.stringify({ error: String(error.message) }) };
+        console.error("Sensor update failed", error.response?.status || 'unavailable');
+        return { statusCode: 500, body: JSON.stringify({ error: '센서 수집 실패' }) };
     }
 };

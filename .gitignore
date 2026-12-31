@@ -6,3 +6,13 @@ node_modules/
 
 firebase-debug*.log
 .local/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*firebase-adminsdk*.json
+*service-account*.json
+.firebase/
+.netlify/
+farm-public/

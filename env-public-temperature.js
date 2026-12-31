@@ -1,7 +1,7 @@
-// Public, read-only latest measurements. No HA credentials or control requests.
+// Firebase session, read-only latest measurements. No HA credentials or control requests.
 (function (root) {
   'use strict';
-  const ENDPOINT = 'https://sungamfarm-default-rtdb.firebaseio.com/sensor_logs.json';
+
   const FRESH = 15 * 60 * 1000;
   const zones = ['외부온도', ...Array.from({length:7},(_,i)=>`육성_${i+1}배치`), ...Array.from({length:5},(_,i)=>`이유_${i+1}배치`)];
   const numeric = value => (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
@@ -44,10 +44,14 @@
     if(loading || document.hidden) return;
     loading=true;
     try {
-      const response=await fetch(ENDPOINT,{method:'GET',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
-      if(!response.ok) throw Error('온도 조회 실패 (HTTP '+response.status+')');
-      const data=await response.json();
-      if(!data || typeof data!=='object' || Array.isArray(data) || !zones.some(zone=>data[zone])) throw Error('공개 온도 데이터가 없습니다.');
+      // Use the signed-in SDK connection. Keep freshness checks on cached readings.
+      let timeout;
+      const snapshot=await Promise.race([
+        root.firebase.database().ref('sensor_logs').get(),
+        new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('온도 조회 지연')),10000);})
+      ]).finally(()=>clearTimeout(timeout));
+      const data=snapshot.val();
+      if(!data || typeof data!=='object' || Array.isArray(data) || !zones.some(zone=>data[zone])) throw Error('온도 데이터가 없습니다.');
       state={status:'ready',rows:currentRows(data),checkedAt:Date.now(),error:'',source:'public'};
     } catch(error){
       state={...state,status:'error',rows:currentRows(null),error:'온도 연결 실패 · 인터넷 연결과 수집 상태를 확인하세요.'};

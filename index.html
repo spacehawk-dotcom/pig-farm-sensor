@@ -499,6 +499,31 @@
             const batchDoc = (stage, id) => db.doc(`${stage === 'weaning' ? COLS.WEANING : COLS.GROWER}/batch_${id}`);
             const findBatch = (stage, id) => (stage === 'weaning' ? state.wBatches : state.gBatches).find(b => Number(b.id) === Number(id));
             let modalBatch = null;
+            // Treat persisted farm notes and identifiers as text in HTML templates.
+            function farmText(value) {
+                return String(value ?? '').replace(/[&<>"']/g, ch => ({
+                    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+                })[ch]);
+            }
+            function farmKey(value) {
+                // IDs are also embedded in quoted inline event arguments.
+                return /^[a-zA-Z0-9_-]+$/.test(String(value)) ? String(value) : '';
+            }
+            function showAccessError() {
+                if (document.getElementById('access-notice')) return;
+                const notice = document.createElement('dialog');
+                notice.id = 'access-notice';
+                notice.style.cssText = 'margin:auto;padding:24px;border-radius:18px;max-width:360px;line-height:1.7';
+                notice.textContent = '농장 자료 접근이 거부되었습니다. 현재 화면에서는 저장할 수 없습니다. 기기 권한을 확인하고 다시 연결해 주세요.';
+                const retry = document.createElement('button');
+                retry.textContent = '다시 연결';
+                retry.style.cssText = 'display:block;margin-top:12px;color:#005e76;font-weight:bold';
+                retry.onclick = () => location.reload();
+                notice.appendChild(retry);
+                notice.oncancel = event => event.preventDefault();
+                document.body.appendChild(notice);
+                notice.showModal();
+            }
             function readBatch(doc, stage) {
                 const data = doc.data();
                 data.id = Number(data.id || doc.id.replace('batch_', ''));
@@ -1065,9 +1090,9 @@
                     auth.onAuthStateChanged(async user => {
                         if (user) {
                             try { window.FarmPumpStatus.start(firebase.database()); } catch (e) { console.warn('시설 상태 연결 실패'); }
-                            try { await initializeDataIfNeeded(); setupDataSync(); } catch (e) { isLocalEnv = true; renderAll(); }
+                            try { await initializeDataIfNeeded(); setupDataSync(); } catch (e) { if (e.code === 'permission-denied' || e.code?.startsWith('auth/')) return showAccessError(); isLocalEnv = true; renderAll(); }
                         }
-                        else { try { await auth.signInAnonymously(); } catch (e) { isLocalEnv = true; renderAll(); } }
+                        else { try { await auth.signInAnonymously(); } catch (e) { if (e.code === 'permission-denied' || e.code?.startsWith('auth/')) return showAccessError(); isLocalEnv = true; renderAll(); } }
                     });
                 } catch (err) { isLocalEnv = true; renderAll(); }
             }
@@ -1097,7 +1122,7 @@
                 window.BatchLiveTemperature.start(firebase.database());
                 startVentilationHistorySync();
                 setInterval(refreshVentilationDisplays, 60000);
-                const errLog = e => { if (e.code === 'permission-denied') isLocalEnv = true; };
+                const errLog = e => { if (e.code === 'permission-denied') showAccessError(); };
                 db.doc(`${COLS.STOCKS}/current`).onSnapshot({includeMetadataChanges:true}, s => {
                     trackStockSource('stocks', s, s.exists);
                     if (s.exists) { state.stocks = s.data(); renderStocks(); }
@@ -1114,11 +1139,11 @@
                 }, errLog);
                 db.collection(COLS.SOWS).onSnapshot({includeMetadataChanges:true}, s => {
                     trackStockSource('SOWS', s, !s.empty);
-                    state.sowList = s.docs.map(d => { const data = d.data(); let st = data.currentStatus || '이유'; data.currentStatus = KOR_STATUS_MAP[String(st).toLowerCase().trim()] || st; data.parity = Number(data.parity) || 0; return { dbId: d.id, ...data }; }).sort((a, b) => String(a.sowNo || '').localeCompare(String(b.sowNo || '')));
+                    state.sowList = s.docs.map(d => { const data = d.data(); let st = data.currentStatus || '이유'; data.currentStatus = KOR_STATUS_MAP[String(st).toLowerCase().trim()] || st; data.parity = Number(data.parity) || 0; return { ...data, dbId: d.id }; }).sort((a, b) => String(a.sowNo || '').localeCompare(String(b.sowNo || '')));
                     window.updateSowCache(); renderExpectedFarrowing(); renderWeeklyNursing(); renderAlertSows(); renderStocks();
                 }, errLog);
                 if (!detailStreams.has('SHIPMENTS')) watchRecentShipments();
-                db.collection(COLS.ACCIDENTS).onSnapshot(s => { state.accidents = s.docs.map(d => ({ dbId: d.id, ...d.data() })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); renderDailyAccidents(); }, errLog);
+                db.collection(COLS.ACCIDENTS).onSnapshot(s => { state.accidents = s.docs.map(d => ({ ...d.data(), dbId: d.id })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); renderDailyAccidents(); }, errLog);
                 db.collection(COLS.WEANING_RECORDS).onSnapshot(s => { const records = {}; s.docs.forEach(d => records[d.id] = d.data()); state.weaningRecords = records; renderManualWeaning(); }, errLog);
                 db.collection(COLS.STOCKING_RECORDS).onSnapshot(s => { const records = {}; s.docs.forEach(d => records[d.id] = d.data()); state.stockingRecords = records; }, errLog);
             }
@@ -1546,7 +1571,7 @@
                         ? `<label class="relative shrink-0 whitespace-nowrap text-[10px] font-bold text-sky-600 bg-sky-50 rounded px-1.5 py-1 cursor-pointer focus-within:ring-2 focus-within:ring-sky-400" title="입식일 ${growerDate || '미입력'} · 눌러서 수정" onclick="event.stopPropagation()">입식일 ${growerDateLabel}<input type="date" value="${growerDate}" aria-label="${title} 입식일 수정" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" onclick="if(this.showPicker) { try { this.showPicker(); } catch(e) {} }" onkeydown="if(event.key==='Enter') { event.preventDefault(); if(this.showPicker) this.showPicker(); }" onchange="window.quickSaveGrowerInDate(${b.id}, this)"></label>`
                         : '';
                     const headerInput = isRes
-                        ? `<input type="text" value="${b.memo || ''}" placeholder="메모 입력" class="${iptCls}" onclick="event.stopPropagation()" onkeydown="if(event.key==='Enter') this.blur();" onchange="window.quickSaveBatchMemo('${stage}', ${b.id}, this.value)">`
+                        ? `<input type="text" value="${farmText(b.memo || '')}" placeholder="메모 입력" class="${iptCls}" onclick="event.stopPropagation()" onkeydown="if(event.key==='Enter') this.blur();" onchange="window.quickSaveBatchMemo('${stage}', ${b.id}, this.value)">`
                         : '';
                     return `<div onclick="window.handleBatchClick('${stage}', ${b.id})" class="bg-white p-4 rounded-2xl border ${isEmpty ? 'border-dashed border-slate-200 opacity-60' : bgCls} relative flex flex-col justify-between cursor-pointer hover:shadow-sm transition-all">
                         ${alertBadgeHtml}
@@ -1685,9 +1710,9 @@
                 const inpNum = "w-full bg-white border border-slate-200 shadow-sm rounded-lg py-1.5 text-[12px] font-black text-center outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 transition-all";
                 const inpTxt = "w-full bg-white border border-slate-200 shadow-sm rounded-lg py-1.5 text-[12px] font-bold text-center outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 transition-all";
                 const wrp = "shrink-0 px-0.5 text-center flex items-center justify-center";
-                return `<div class="bg-white px-2 py-1.5 border-b border-slate-100 flex items-center gap-1.5 hover:bg-emerald-50/50 transition-colors nursing-row" data-dbid="${s.dbId}">
-                    <span class="w-8 shrink-0 flex justify-center"><input type="checkbox" class="n-select-sow w-4 h-4 rounded text-emerald-600 accent-emerald-600 cursor-pointer" data-dbid="${s.dbId}"></span>
-                    <span onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${s.dbId}'), 300)" class="w-14 shrink-0 text-blue-600 font-black cursor-pointer underline underline-offset-2 text-center text-[13px] active:scale-95 transition-transform hover:text-blue-800">${s.sowNo}</span>
+                return `<div class="bg-white px-2 py-1.5 border-b border-slate-100 flex items-center gap-1.5 hover:bg-emerald-50/50 transition-colors nursing-row" data-dbid="${farmKey(s.dbId)}">
+                    <span class="w-8 shrink-0 flex justify-center"><input type="checkbox" class="n-select-sow w-4 h-4 rounded text-emerald-600 accent-emerald-600 cursor-pointer" data-dbid="${farmKey(s.dbId)}"></span>
+                    <span onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${farmKey(s.dbId)}'), 300)" class="w-14 shrink-0 text-blue-600 font-black cursor-pointer underline underline-offset-2 text-center text-[13px] active:scale-95 transition-transform hover:text-blue-800">${farmText(s.sowNo)}</span>
                     <div class="w-10 ${wrp}"><input type="hidden" class="n-parity" value="${s.parity}"><span class="text-[12px] font-black text-slate-700">${s.parity}산</span></div>
                     <div class="w-14 ${wrp}"><input type="hidden" class="n-mating" value="${s.matingDate || ''}"><span class="text-[12px] font-bold text-slate-500">${matingFormatted}</span></div>
                     <div class="w-14 ${wrp}"><input type="hidden" class="n-exp" value="${expDate || ''}"><span class="text-[12px] font-bold text-slate-500">${expFormatted}</span></div>
@@ -1697,7 +1722,7 @@
                     <div class="w-12 shrink-0 px-0.5"><input type="number" class="n-born ${inpNum}" value="${bornCount}" placeholder="포유"></div>
                     <div class="w-14 shrink-0 px-0.5"><input type="text" class="n-weaned ${inpTxt}" value="${moveCount}" placeholder="이동"></div>
                     <div class="w-14 shrink-0 px-0.5"><input type="text" class="n-move ${inpTxt}" value="${weanCount}" placeholder="이유"></div>
-                    <div class="w-12 shrink-0 text-center"><button onclick="window.saveNursingRow('${s.dbId}')" class="bg-blue-50 text-blue-600 hover:bg-blue-100 font-black text-[10px] px-2 py-1.5 rounded border border-blue-100 active:scale-95 transition-all shadow-sm">저장</button></div>
+                    <div class="w-12 shrink-0 text-center"><button onclick="window.saveNursingRow('${farmKey(s.dbId)}')" class="bg-blue-50 text-blue-600 hover:bg-blue-100 font-black text-[10px] px-2 py-1.5 rounded border border-blue-100 active:scale-95 transition-all shadow-sm">저장</button></div>
                 </div>`;
             };
 
@@ -1973,9 +1998,9 @@
                             : flag?.count === 2
                                 ? 'bg-orange-100 border-orange-200 text-orange-900 hover:border-orange-400 hover:bg-orange-200'
                                 : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700';
-                        return `<button type="button" onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${s.dbId}'), 300)"
+                        return `<button type="button" onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${farmKey(s.dbId)}'), 300)"
                             class="text-[11px] font-bold border px-2 py-1 rounded-md cursor-pointer active:scale-95 transition-all ${style}"
-                            ${flag ? `title="최근 ${flag.count}회 총산자수 합계 ${flag.total}두"` : ''}>No.${s.sowNo}</button>`;
+                            ${flag ? `title="최근 ${flag.count}회 총산자수 합계 ${flag.total}두"` : ''}>No.${farmText(s.sowNo)}</button>`;
                     };
                     const distribution = {};
                     state.sowList.forEach(s => {
@@ -2149,13 +2174,13 @@
                         const matingFormatted = s.matingDate ? s.matingDate.substring(5).replace('-', '/') : '';
                         const expDate = s.matingDate ? utils.getExpectedFarrow(s.matingDate) : '';
                         const expFormatted = expDate ? expDate.substring(5).replace('-', '/') : '';
-                        return `<div class="bg-white px-2 py-1.5 border-b border-slate-100 flex items-center gap-1.5 hover:bg-rose-50/50 transition-colors expected-row" data-dbid="${s.dbId}">
-                            <span onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${s.dbId}'), 300)" class="w-14 shrink-0 text-blue-600 font-black cursor-pointer underline underline-offset-2 text-center text-[13px] active:scale-95 transition-transform hover:text-blue-800">${s.sowNo}</span>
+                        return `<div class="bg-white px-2 py-1.5 border-b border-slate-100 flex items-center gap-1.5 hover:bg-rose-50/50 transition-colors expected-row" data-dbid="${farmKey(s.dbId)}">
+                            <span onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${farmKey(s.dbId)}'), 300)" class="w-14 shrink-0 text-blue-600 font-black cursor-pointer underline underline-offset-2 text-center text-[13px] active:scale-95 transition-transform hover:text-blue-800">${farmText(s.sowNo)}</span>
                             <div class="w-12 shrink-0 px-0.5 text-center flex items-center justify-center"><input type="hidden" class="e-parity" value="${s.parity}"><span class="text-[12px] font-black text-slate-700">${s.parity}산</span></div>
                             <div class="w-20 shrink-0 px-0.5 text-center flex items-center justify-center"><input type="hidden" class="e-mating" value="${matingFormatted}"><span class="text-[12px] font-bold text-slate-500">${matingFormatted}</span></div>
                             <div class="w-20 shrink-0 px-0.5 text-center flex items-center justify-center"><input type="hidden" class="e-exp" value="${expFormatted}"><span class="text-[12px] font-bold text-slate-500">${expFormatted}</span></div>
-                            <div class="w-24 shrink-0 px-0.5"><input type="number" id="e-total-${s.dbId}" class="${inpCls}" placeholder="산자수"></div>
-                            <div class="w-28 shrink-0 px-0.5 text-center"><button onclick="window.completeSingleSowFarrowing('${s.dbId}', '${weekKey}')" class="bg-rose-500 hover:bg-rose-600 text-white font-black text-[11px] px-2.5 py-1.5 rounded-lg active:scale-95 transition-all shadow-sm">분만완료</button></div>
+                            <div class="w-24 shrink-0 px-0.5"><input type="number" id="e-total-${farmKey(s.dbId)}" class="${inpCls}" placeholder="산자수"></div>
+                            <div class="w-28 shrink-0 px-0.5 text-center"><button onclick="window.completeSingleSowFarrowing('${farmKey(s.dbId)}', '${weekKey}')" class="bg-rose-500 hover:bg-rose-600 text-white font-black text-[11px] px-2.5 py-1.5 rounded-lg active:scale-95 transition-all shadow-sm">분만완료</button></div>
                         </div>`;
                     }).join('');
                     return {
@@ -2233,7 +2258,7 @@
                     const tableRows = recordsWithDates.map(r => {
                         const d_obj = utils.parseDate(r.calculatedWeaningDate), mmdd = d_obj ? `${d_obj.getMonth() + 1}/${d_obj.getDate()}` : (r.calculatedWeaningDate || '기록없음');
                         const isGilt = String(r.batchId) === '8', age = r.calculatedWeaningDate ? utils.getDiffDays(r.calculatedWeaningDate, date) + (isGilt ? 1 : 20) : '??';
-                        return `<tr class="hover:bg-slate-50/50 transition-colors flex w-full justify-between items-center py-2"><td class="flex-1 text-center font-bold text-slate-700 text-sm">${mmdd}</td><td class="flex-1 text-center font-semibold text-slate-600 text-xs">${age}일</td><td class="flex-1 text-center font-black text-blue-600 text-sm">${r.count}두</td><td class="flex-1 text-center relative min-w-[70px] flex justify-center"><div class="flex justify-center items-center"><button id="del-btn-${r.dbId}" onclick="window.toggleDeleteConfirm('${r.dbId}')" class="text-slate-300 hover:text-rose-500 transition-colors p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button><button id="confirm-btn-${r.dbId}" onclick="window.deleteShipment('${r.dbId}', '${date}')" class="hidden absolute inset-0 bg-rose-500 text-white text-[10px] font-black rounded-lg flex items-center justify-center w-full h-full">삭제확인</button></div></td></tr>`;
+                        return `<tr class="hover:bg-slate-50/50 transition-colors flex w-full justify-between items-center py-2"><td class="flex-1 text-center font-bold text-slate-700 text-sm">${mmdd}</td><td class="flex-1 text-center font-semibold text-slate-600 text-xs">${age}일</td><td class="flex-1 text-center font-black text-blue-600 text-sm">${r.count}두</td><td class="flex-1 text-center relative min-w-[70px] flex justify-center"><div class="flex justify-center items-center"><button id="del-btn-${farmKey(r.dbId)}" onclick="window.toggleDeleteConfirm('${farmKey(r.dbId)}')" class="text-slate-300 hover:text-rose-500 transition-colors p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button><button id="confirm-btn-${farmKey(r.dbId)}" onclick="window.deleteShipment('${farmKey(r.dbId)}', '${date}')" class="hidden absolute inset-0 bg-rose-500 text-white text-[10px] font-black rounded-lg flex items-center justify-center w-full h-full">삭제확인</button></div></td></tr>`;
                     }).join('');
                    return {
                         title: '확정 출하 현황 상세',
@@ -2243,7 +2268,7 @@
                             <div class="grid grid-cols-3 gap-2">
                                 <div class="bg-blue-50 p-3 rounded-2xl border border-blue-100 text-center flex-1 flex flex-col justify-center"><p class="text-[9px] font-bold text-blue-600 mb-0.5">총 두수</p><p class="text-2xl font-black text-blue-700">${totalCount}<span class="text-xs ml-0.5 font-bold">두</span></p></div>
                                 <div class="bg-blue-50 p-3 rounded-2xl border border-blue-100 text-center flex-1 flex flex-col justify-center"><p class="text-[9px] font-bold text-blue-600 mb-0.5">평균 출하일령</p><p class="text-2xl font-black text-blue-700">${avgAgeDisplay}<span class="text-xs ml-0.5 font-bold">일</span></p></div>
-                                <div class="bg-blue-50 p-3 rounded-2xl border border-blue-100 text-center flex-1 flex flex-col justify-center"><p class="text-[9px] font-bold text-blue-600 mb-0.5">평균 체중(kg)</p><input type="number" id="m-ship-avg-weight" value="${summary.avgWeight || ''}" placeholder="0" class="w-full bg-transparent text-center font-black text-blue-800 text-2xl p-0 m-0"></div>
+                                <div class="bg-blue-50 p-3 rounded-2xl border border-blue-100 text-center flex-1 flex flex-col justify-center"><p class="text-[9px] font-bold text-blue-600 mb-0.5">평균 체중(kg)</p><input type="number" id="m-ship-avg-weight" value="${farmText(summary.avgWeight || '')}" placeholder="0" class="w-full bg-transparent text-center font-black text-blue-800 text-2xl p-0 m-0"></div>
                             </div>
                         </div>
                         <div class="space-y-2">
@@ -2257,7 +2282,7 @@
                         </div>
                         <div class="mt-4 pt-4 border-t border-slate-100">
                             <label class="text-[11px] font-bold text-slate-500 block mb-1">비고 및 기록 메모</label>
-                            <textarea id="m-ship-memo" class="w-full bg-slate-50 border border-slate-250 p-3 rounded-xl text-sm font-semibold h-20 resize-none" placeholder="출하 세부 정보를 메모하세요.">${summary.memo || ''}</textarea>
+                            <textarea id="m-ship-memo" class="w-full bg-slate-50 border border-slate-250 p-3 rounded-xl text-sm font-semibold h-20 resize-none" placeholder="출하 세부 정보를 메모하세요.">${farmText(summary.memo || '')}</textarea>
                         </div>`
                     };
                 },
@@ -2305,7 +2330,7 @@
                         </div>
                         <div class="mt-4 pt-4 border-t border-slate-100">
                             <label class="text-[10px] font-black text-slate-400 pl-1 uppercase tracking-wider block mb-2">예정 메모</label>
-                            <textarea id="m-ship-memo" placeholder="text..." class="w-full bg-slate-50 border border-slate-100 rounded-2xl p-4 text-sm font-medium text-slate-700 h-24 resize-none">${summary.memo || ''}</textarea>
+                            <textarea id="m-ship-memo" placeholder="text..." class="w-full bg-slate-50 border border-slate-100 rounded-2xl p-4 text-sm font-medium text-slate-700 h-24 resize-none">${farmText(summary.memo || '')}</textarea>
                         </div>`
                     };
                 },
@@ -2480,7 +2505,7 @@
                             ${vaccineHtml}
                             <button type="button" onclick="window.openModal('batch_history',{stage:'${t.stage}',batchId:${t.batchId}})" class="w-full py-3 bg-teal-50 border border-teal-200 text-teal-800 rounded-xl text-sm font-bold">변경 이력 · 백업 복원</button>
                             <section id="batch-transfer-history" class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm"></section>
-                            <div class="bg-slate-50 p-4 rounded-xl"><label class="text-[10px] font-black text-slate-500 block mb-2">현재 배치 메모 사항</label><textarea id="m-memo" rows="3" class="w-full bg-transparent text-sm font-medium resize-none outline-none border border-slate-200 rounded p-2" placeholder="여기에 메모를 입력하세요...">${b.memo || ''}</textarea></div>
+                            <div class="bg-slate-50 p-4 rounded-xl"><label class="text-[10px] font-black text-slate-500 block mb-2">현재 배치 메모 사항</label><textarea id="m-memo" rows="3" class="w-full bg-transparent text-sm font-medium resize-none outline-none border border-slate-200 rounded p-2" placeholder="여기에 메모를 입력하세요...">${farmText(b.memo || '')}</textarea></div>
                             <div><label class="text-[10px] font-black text-slate-500 block mb-2 flex items-center gap-1"><i data-lucide="skull" class="w-3.5 h-3.5 text-slate-400"></i> 현재 배치 폐사/도태 내역</label>${accHtml}</div>
                             <div class="pt-4 border-t border-slate-100">
                                 <div id="batch-reset-btn-container" class="flex justify-center"><button onclick="window.toggleBatchResetConfirm()" class="flex items-center gap-2 text-rose-400 hover:text-rose-600 font-bold text-xs py-2 px-4 transition-colors"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> 배치 기록 전체 리셋하기</button></div>
@@ -2498,7 +2523,7 @@
                     const listRows = records.map(a => {
                         const isWeaning = a.stage === 'weaning', stageLabel = isWeaning ? '이유사' : '육성사', batchLabel = a.batchId === 8 && !isWeaning ? '후보사' : `${a.batchId}배치`;
                         const typeLabel = a.type === 'sick' ? '환돈' : '폐사', colorCls = a.type === 'sick' ? 'amber' : 'red';
-                        return `<div class="bg-white p-3 rounded-xl border border-${colorCls}-100 shadow-sm relative overflow-hidden flex justify-between items-center"><div class="absolute left-0 top-0 bottom-0 w-1.5 bg-${colorCls}-500"></div><div class="pl-2 flex flex-col gap-0.5"><div class="flex items-center gap-1.5"><span class="text-[10px] font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">${stageLabel}</span><span class="text-[11px] font-black text-slate-700">${batchLabel} ${a.penIndex + 1}칸</span></div><span class="text-xs font-black text-${colorCls}-600">${typeLabel}</span></div><div class="flex items-center gap-2"><span class="text-lg font-black text-${colorCls}-600 leading-none mr-2">${a.count}<span class="text-[10px] font-bold ml-0.5">두</span></span><button id="del-acc-btn-${a.dbId}" onclick="window.toggleAccidentDeleteConfirm('${a.dbId}')" class="text-slate-300 hover:text-rose-500 transition-colors p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button><button id="confirm-acc-btn-${a.dbId}" onclick="window.deleteAccident('${a.dbId}', '${date}')" class="hidden bg-rose-500 text-white text-[10px] font-black px-2 py-1.5 rounded-lg active:scale-95 transition-all">삭제확인</button></div></div>`;
+                        return `<div class="bg-white p-3 rounded-xl border border-${colorCls}-100 shadow-sm relative overflow-hidden flex justify-between items-center"><div class="absolute left-0 top-0 bottom-0 w-1.5 bg-${colorCls}-500"></div><div class="pl-2 flex flex-col gap-0.5"><div class="flex items-center gap-1.5"><span class="text-[10px] font-bold text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">${stageLabel}</span><span class="text-[11px] font-black text-slate-700">${batchLabel} ${a.penIndex + 1}칸</span></div><span class="text-xs font-black text-${colorCls}-600">${typeLabel}</span></div><div class="flex items-center gap-2"><span class="text-lg font-black text-${colorCls}-600 leading-none mr-2">${a.count}<span class="text-[10px] font-bold ml-0.5">두</span></span><button id="del-acc-btn-${farmKey(a.dbId)}" onclick="window.toggleAccidentDeleteConfirm('${farmKey(a.dbId)}')" class="text-slate-300 hover:text-rose-500 transition-colors p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button><button id="confirm-acc-btn-${farmKey(a.dbId)}" onclick="window.deleteAccident('${farmKey(a.dbId)}', '${date}')" class="hidden bg-rose-500 text-white text-[10px] font-black px-2 py-1.5 rounded-lg active:scale-95 transition-all">삭제확인</button></div></div>`;
                     }).join('');
                     return {
                         title: `<div class="flex items-center gap-2"><i data-lucide="skull" class="text-red-500"></i> ${dateStr} 도태/폐사 상세</div>`,
@@ -2606,13 +2631,13 @@
                         const listRows = list.map(s => {
                             const sortedHistory = s.history && s.history.length > 0 ? [...s.history].sort((a, b) => b.parity - a.parity) : [];
                             const prevWeaningDate = sortedHistory.length > 0 ? (sortedHistory[0].weaningDate || sortedHistory[0].date || '-') : '-';
-                            return `<div class="bg-white px-3 py-2 flex items-center gap-1.5 hover:bg-slate-50 transition-colors sow-list-item" data-sow-no="${s.sowNo}">
-                                <span onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${s.dbId}'), 300)" class="w-14 shrink-0 text-blue-600 font-black cursor-pointer underline underline-offset-2 text-center text-[13px] active:scale-95 transition-transform hover:text-blue-800">${s.sowNo}</span>
+                            return `<div class="bg-white px-3 py-2 flex items-center gap-1.5 hover:bg-slate-50 transition-colors sow-list-item" data-sow-no="${farmText(s.sowNo)}">
+                                <span onclick="window.closeModal(); setTimeout(()=>window.openModal('sow_detail', '${farmKey(s.dbId)}'), 300)" class="w-14 shrink-0 text-blue-600 font-black cursor-pointer underline underline-offset-2 text-center text-[13px] active:scale-95 transition-transform hover:text-blue-800">${farmText(s.sowNo)}</span>
                                 <span class="w-12 shrink-0 text-center font-black text-slate-700 text-[13px]">${s.parity}산</span>
                                 <span class="w-20 shrink-0 text-center font-bold text-slate-500 text-[12px]">${prevWeaningDate}</span>
-                                <div class="w-24 shrink-0 px-1"><input type="text" id="row-mating-${s.dbId}" placeholder="MM/DD" class="${inpt}" oninput="window.calculateExpectedFarrowInline('${s.dbId}', this.value)"></div>
-                                <div class="w-24 shrink-0 px-1"><input type="text" id="row-farrow-${s.dbId}" placeholder="자동 계산" readonly class="w-full bg-slate-100/80 border border-slate-200 shadow-sm rounded-lg py-1.5 text-[11px] font-bold text-center outline-none text-slate-500 cursor-not-allowed"></div>
-                                <div class="w-16 shrink-0 text-center"><button onclick="window.saveWeanedSowRow('${s.dbId}')" class="bg-blue-50 text-blue-600 hover:bg-blue-100 font-black text-[11px] px-2.5 py-1.5 rounded-lg border border-blue-100 active:scale-95 transition-all">저장</button></div>
+                                <div class="w-24 shrink-0 px-1"><input type="text" id="row-mating-${farmKey(s.dbId)}" placeholder="MM/DD" class="${inpt}" oninput="window.calculateExpectedFarrowInline('${farmKey(s.dbId)}', this.value)"></div>
+                                <div class="w-24 shrink-0 px-1"><input type="text" id="row-farrow-${farmKey(s.dbId)}" placeholder="자동 계산" readonly class="w-full bg-slate-100/80 border border-slate-200 shadow-sm rounded-lg py-1.5 text-[11px] font-bold text-center outline-none text-slate-500 cursor-not-allowed"></div>
+                                <div class="w-16 shrink-0 text-center"><button onclick="window.saveWeanedSowRow('${farmKey(s.dbId)}')" class="bg-blue-50 text-blue-600 hover:bg-blue-100 font-black text-[11px] px-2.5 py-1.5 rounded-lg border border-blue-100 active:scale-95 transition-all">저장</button></div>
                             </div>`;
                         }).join('');
                         if (typeof lucide !== 'undefined') setTimeout(() => { lucide.createIcons(); const s = document.getElementById('sow-search-input'); if (s) s.focus(); }, 50);
@@ -2635,13 +2660,13 @@
 
                     const listGrids = list.map(s => {
                         const statusColor = s.currentStatus === '재발' ? 'text-rose-500' : (s.currentStatus === '임신' ? 'text-blue-600' : (s.currentStatus === '포유' ? 'text-emerald-600' : 'text-slate-500'));
-                        return `<div class="relative sow-card-item" data-sow-no="${s.sowNo}">
-                            <div onclick="window.openModal('sow_detail', '${s.dbId}')" class="bg-white p-1.5 rounded-2xl border border-slate-100 flex flex-col items-center justify-center h-28 shadow-sm active:scale-95 transition-all cursor-pointer overflow-hidden">
-                                <div class="flex flex-col items-center gap-0.5 mb-2"><span class="text-[20px] font-black text-slate-800 leading-none tracking-tighter">${s.sowNo}</span><span class="text-[14px] font-bold text-slate-400 leading-none">${s.parity}산</span></div>
-                                <span class="text-[17px] font-black ${statusColor} uppercase tracking-tighter leading-none">${s.currentStatus || '이유'}</span>
+                        return `<div class="relative sow-card-item" data-sow-no="${farmText(s.sowNo)}">
+                            <div onclick="window.openModal('sow_detail', '${farmKey(s.dbId)}')" class="bg-white p-1.5 rounded-2xl border border-slate-100 flex flex-col items-center justify-center h-28 shadow-sm active:scale-95 transition-all cursor-pointer overflow-hidden">
+                                <div class="flex flex-col items-center gap-0.5 mb-2"><span class="text-[20px] font-black text-slate-800 leading-none tracking-tighter">${farmText(s.sowNo)}</span><span class="text-[14px] font-bold text-slate-400 leading-none">${s.parity}산</span></div>
+                                <span class="text-[17px] font-black ${statusColor} uppercase tracking-tighter leading-none">${farmText(s.currentStatus || '이유')}</span>
                             </div>
-                            <button id="sow-del-btn-${s.dbId}" onclick="event.stopPropagation(); window.toggleSowDeleteConfirm('${s.dbId}')" class="absolute top-1.5 right-1.5 p-1 text-slate-200 hover:text-rose-400 transition-colors"><i data-lucide="x-circle" class="w-3.5 h-3.5"></i></button>
-                            <button id="sow-confirm-btn-${s.dbId}" onclick="event.stopPropagation(); window.deleteSow('${s.dbId}')" class="hidden absolute inset-0 bg-rose-500/95 backdrop-blur-sm text-white text-[10px] font-black rounded-2xl flex items-center justify-center z-20 text-center px-1">삭제확인</button>
+                            <button id="sow-del-btn-${farmKey(s.dbId)}" onclick="event.stopPropagation(); window.toggleSowDeleteConfirm('${farmKey(s.dbId)}')" class="absolute top-1.5 right-1.5 p-1 text-slate-200 hover:text-rose-400 transition-colors"><i data-lucide="x-circle" class="w-3.5 h-3.5"></i></button>
+                            <button id="sow-confirm-btn-${farmKey(s.dbId)}" onclick="event.stopPropagation(); window.deleteSow('${farmKey(s.dbId)}')" class="hidden absolute inset-0 bg-rose-500/95 backdrop-blur-sm text-white text-[10px] font-black rounded-2xl flex items-center justify-center z-20 text-center px-1">삭제확인</button>
                         </div>`;
                     }).join('');
                     if (typeof lucide !== 'undefined') setTimeout(() => { lucide.createIcons(); const s = document.getElementById('sow-search-input'); if (s) s.focus(); }, 50);
@@ -2670,7 +2695,7 @@
                                 <input type="date" id="s-entry-date" value="${s.entryDate || ''}" class="w-full min-w-0 bg-transparent font-bold text-slate-800 text-sm">
                             </div>
                             <div class="grid grid-cols-3 gap-2">
-                                <div class="bg-slate-50 p-2 rounded-xl"><label class="text-[9px] font-bold text-slate-500 block mb-0.5">관리 번호</label><input type="text" id="s-no" value="${s.sowNo}" class="w-full bg-transparent font-black text-slate-800 text-sm"></div>
+                                <div class="bg-slate-50 p-2 rounded-xl"><label class="text-[9px] font-bold text-slate-500 block mb-0.5">관리 번호</label><input type="text" id="s-no" value="${farmText(s.sowNo)}" class="w-full bg-transparent font-black text-slate-800 text-sm"></div>
                                 <div class="bg-slate-50 p-2 rounded-xl"><label class="text-[9px] font-bold text-slate-500 block mb-0.5">현재 산차</label><input type="number" id="s-parity" inputmode="numeric" value="${s.parity}" class="w-full bg-transparent font-black text-slate-800 text-sm"></div>
                                 <div class="bg-slate-50 p-2 rounded-xl"><label class="text-[9px] font-bold text-slate-500 block mb-0.5">현재 상태</label>
                                     <select id="s-status" class="w-full bg-transparent font-bold text-slate-800 text-sm">

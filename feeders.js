@@ -54,7 +54,7 @@
   async function poll(){
     if(document.hidden||state.busy)return;state.busy=true;const generation=state.generation;
     try{
-      const response=await fetch('/.netlify/functions/feeders',{signal:AbortSignal.timeout(12000),cache:'no-store'});
+      const response=await window.FarmSession.request('/.netlify/functions/feeders',{signal:AbortSignal.timeout(12000),cache:'no-store'});
       if(!response.ok)throw new Error('서버 연결 준비가 필요합니다.');
       const data=await response.json();if(generation!==state.generation)return;
       if(!Array.isArray(data.rows))throw new Error('서버 응답을 확인할 수 없습니다.');
@@ -119,7 +119,7 @@
       do{
         const params=new URLSearchParams({action:'history',deviceId:String(id),sowId:row.sowId});
         if(cursor)params.set('cursor',cursor);if(sessionId)params.set('sessionId',sessionId);
-        const response=await fetch('/.netlify/functions/feeders?'+params,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
+        const response=await window.FarmSession.request('/.netlify/functions/feeders?'+params,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
         if(response.status===409)throw new Error('입실 모돈이 변경되었습니다. 다시 불러와 주세요.');
         if(!response.ok)throw new Error('급이 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
         const data=await response.json();

@@ -1,0 +1,71 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only a trusted Firebase administrator may issue sungamRole claims.
+    // Never deploy before checking HA and enrolling existing browser sessions.
+    function hasRole(role) {
+      return request.auth != null && request.auth.token.get('sungamRole', '') == role;
+    }
+    function device() {
+      return get(/databases/$(database)/documents/sungam_devices/$(request.auth.uid)).data;
+    }
+    function operator() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous'
+        && device().status == 'active' && device().until > request.time.toMillis();
+    }
+    function batch(stage, id) {
+      return (stage == 'grower' && id.matches('batch_[1-8]'))
+          || (stage == 'weaning' && id.matches('batch_[1-5]'));
+    }
+    match /farms/sungamfarm {
+      match /{kind}/{id} {
+        function records() {
+          return kind in ['stocks', 'sows', 'history', 'shipments', 'shipment_summaries',
+            'accidents', 'weaning_records', 'stocking_records', 'settings', 'feed_orders',
+            'farmMemos', 'ventilation_records', 'ventilation_cycles', 'ventilation_cycle_state'];
+        }
+        allow read: if operator() && (records() || kind in ['grower', 'weaning', 'trace_months']);
+        allow write: if operator() && records();
+        allow create, update: if operator() && batch(kind, id);
+        // HA reads individual occupied rooms. Never grant it write access to stock or overrides.
+        allow get: if hasRole('kunok') && kind == 'grower' && id.matches('batch_[1-7]');
+        allow create: if operator() && kind == 'trace_months' && id.matches('[0-9]{4}-(0[1-9]|1[0-2])')
+          && request.resource.data.keys().hasOnly(['report','recoveredAt'])
+          && request.resource.data.recoveredAt is timestamp && request.resource.data.report is string;
+        match /{log}/{entry} {
+          allow read: if operator() && batch(kind, id)
+            && log in ['transfer_records','batch_changes','ventilation_setting_history'];
+          allow write: if operator() && batch(kind, id) && log in ['batch_changes','transfer_records'];
+          allow create: if operator() && batch(kind, id) && log == 'ventilation_setting_history'
+            && !entry.matches('kunok_.*') && request.resource.data.id == entry
+            && request.resource.data.settings is map
+            && !request.resource.data.keys().hasAny(['kind','source','channels','confirmedAt','sentAt','status']);
+        }
+      }
+      match /grower/{room}/ventilation_setting_history/{entry} {
+        allow create, update: if hasRole('kunok') && room.matches('batch_[1-7]')
+          && entry.matches('kunok_[a-zA-Z0-9_-]{1,100}') && request.resource.data.id == entry
+          && request.resource.data.kind == 'kunok' && request.resource.data.source == 'direct_lan'
+          && room == 'batch_' + string(request.resource.data.batch)
+          && request.resource.data.channels is map && request.resource.data.createdAt is number;
+      }
+      match /kunok_review/coefficients {
+        allow get: if operator();
+        allow create, update: if hasRole('kunok');
+      }
+      match /ventilation_cycles/{cycle}/temperature_days/{day} {
+        allow read: if operator();
+        allow create, update: if operator();
+      }
+    }
+    match /pig_onepass_batches/{id} {
+      allow read: if operator();
+      allow write: if operator();
+    }
+    match /artifacts/farm-app/public/data/settings/shared {
+      allow get: if operator();
+      allow create, update: if operator();
+    }
+    // Unmatched paths (including winch_server_locks and feeder reports) are denied.
+  }
+}

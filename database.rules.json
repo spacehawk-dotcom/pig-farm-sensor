@@ -1,0 +1,28 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "sensor_logs": {
+      ".read": true,
+      ".write": "auth != null && newData.hasChildren(['육성_1배치','육성_2배치','육성_3배치','육성_4배치','육성_5배치','육성_6배치','육성_7배치'])",
+      "$room": {
+        ".write": "newData.exists() && ((auth != null && $room.matches(/^육성_[1-7]배치$/)) || (($room === '외부온도' || $room.matches(/^이유_[1-5]배치$/)) && newData.hasChildren(['temp','humi','timestamp'])))"
+      }
+    },
+    "history_logs": {
+      ".read": "auth != null",
+      "$time": {
+        ".write": "$time.matches(/^[0-9]{13}$/) && !data.exists() && newData.hasChildren() && (auth != null || newData.hasChildren(['외부온도','이유_1배치']))"
+      }
+    },
+    "facility_logs": {
+      "$name": {
+        ".read": "auth != null",
+        ".write": "auth != null && newData.exists() && ($name === 'well_pump' || $name === 'water_pumps' || $name === 'mixer02')"
+      }
+    },
+    "winch_local_wakeup": {
+      ".read": true
+    }
+  }
+}

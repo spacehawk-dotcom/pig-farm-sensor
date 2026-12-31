@@ -1,22 +1,43 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id);
+  // An already open tab may still have the previous registration markup.
+  const title=text=>{
+    const heading=el('deviceTitle')||document.querySelector('#registration h1');
+    if(heading)heading.textContent=text;
+  };
   const embedded=window.parent!==window;
   if(embedded && !new URLSearchParams(location.search).has('renew')){document.body.hidden=true;return;}
   // Registration belongs to the browser that stores the signing key.
-  // Leave this webview before opening IndexedDB or attaching the enrollment handler.
+  // Preserve existing Google app registrations, but do not enroll new webviews.
   const ua=navigator.userAgent||'';
-  if(/kakaotalk|kakao[\s_-]?talk\b|카카오톡/i.test(ua)){
+  const kakao=/kakaotalk|kakao[\s_-]?talk\b|카카오톡/i.test(ua);
+  const ios=/iPhone|iPad|iPod/i.test(ua);
+  const inApp=!navigator.standalone && (
+    /\b(?:GSA|FBAN|FBAV|Instagram|Line)\//i.test(ua) ||
+    (ios && /AppleWebKit.*Mobile\//i.test(ua) && !/Safari\/|CriOS\/|FxiOS\/|EdgiOS\//i.test(ua)) ||
+    /Android.*;\s*wv\)/i.test(ua)
+  );
+  function externalBrowser(){
     if(embedded){
       parent.postMessage({type:'farm-device',state:'denied'},location.origin);
       return;
     }
     el('registration').hidden=true;
     el('external').hidden=false;
-    const address='https://sungamfarm.netlify.app/devices.html';
+    const address=kakao?'https://sungamfarm.netlify.app/devices.html':'https://sungamfarm.netlify.app/admin';
+    el('registrationUrl').value=address;
     const target='kakaotalk://web/openExternal?url='+encodeURIComponent(address+'?from=kakao');
-    el('openExternal').href=target;
-    if(/android/i.test(ua)){
+    if(!kakao){
+      const browser=ios?'Safari':'Chrome';
+      (el('externalReason')||document.querySelector('#external p')).textContent='앱 안에서 열면 다시 등록해야 할 수 있습니다. 이미 승인받았다면 등록했던 브라우저에서 열어 주세요.';
+      el('openExternal').hidden=true;
+      el('handoff').hidden=true;
+      (el('externalHelp')||document.querySelector('#external h2')).textContent=browser+'에서 열기';
+      el('menuHelp').textContent='아래 주소를 복사해 '+browser+' 일반 탭의 주소창에 붙여 넣으세요. 검색창에 입력하지 마세요.';
+      el('copyHelp').textContent='처음 한 번만 승인받고 같은 브라우저에서 즐겨찾기에 추가하세요.';
+      el('copyAddress').textContent='농장 앱 주소 복사';
+    }else if(/android/i.test(ua)){
       el('menuHelp').textContent='카카오톡의 더보기(⋮) 메뉴에서 ‘다른 브라우저로 열기’를 선택하세요.';
     }else if(/iPhone|iPad|iPod|Macintosh/i.test(ua)){
       el('menuHelp').textContent='카카오톡의 공유 버튼이나 상단 주소 메뉴에서 평소 사용하는 브라우저로 여세요.';
@@ -31,6 +52,8 @@
         el('copyStatus').textContent='주소를 길게 누르고 복사를 선택하세요.';
       }
     };
+    if(!kakao)return;
+    el('openExternal').href=target;
     // Use a fixed HTTPS destination. Never forward input, tokens, or a return URL.
     // A returned link or a reload in the same webview must not loop.
     if(new URLSearchParams(location.search).get('from')==='kakao')return;
@@ -42,6 +65,7 @@
     try{location.assign(target);}catch{ /* The button and copy option stay visible. */ }
     return;
   }
+  if(kakao)return externalBrowser();
   const manage=/^\/devices(?:\.html|\/)?$/.test(location.pathname);
   const format=s=>s.slice(0,12).toUpperCase().match(/.{4}/g).join(' ');
   const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
@@ -64,11 +88,36 @@
         tx.oncomplete=ok; tx.onabort=()=>fail(tx.error);
         tx.objectStore('keys').add(pair,'pair');
       });
-      return pair;
+      // Only enroll a key that survived a committed write and can be read back.
+      const saved=await idb(db.transaction('keys').objectStore('keys').get('pair'));
+      if(!saved?.privateKey||!saved?.publicKey)throw Error('device-storage');
+      return saved;
     }finally{db.close();}
   }
+  function previouslyRegistered(){
+    try{return localStorage.getItem('farm-registered')==='1';}catch{return false;}
+  }
   async function call(action,extra={}){
-    const pair=await browserKey(action==='request');
+    const registering=action==='request';
+    if(registering){
+      if(inApp)throw Error('device-storage');
+      // Persistent storage is best effort. A negative answer is normal in Safari.
+      try{navigator.storage?.persist?.().catch(()=>{});}catch{}
+      try{
+        // Select durable Firebase storage before enrollment, never during renewal.
+        await window.FarmSession.app.auth().setPersistence(window.firebase.auth.Auth.Persistence.LOCAL);
+      }catch{throw Error('device-storage');}
+    }
+    let pair;
+    try{
+      pair=await browserKey(registering);
+      if(!pair && previouslyRegistered()){
+        // A suspended mobile tab can resume before its storage is ready.
+        // A hint may trigger another read, never a login or a new key by itself.
+        await new Promise(resolve=>setTimeout(resolve,500));
+        pair=await browserKey(false);
+      }
+    }catch{throw Error('device-storage');}
     if(!pair)return {status:'new'};
     const user=await window.FarmSession.user();
     const token=await user.getIdToken();
@@ -78,7 +127,7 @@
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
         body:JSON.stringify(body),signal:globalThis.AbortSignal?.timeout?.(18000)
       });
-      if(!response.ok)throw Object.assign(Error(),{status:response.status});
+      if(!response.ok)throw Object.assign(Error(),{status:response.status,step:body.action});
       return response.json();
     }
     if(embedded&&action==='login'&&!new URLSearchParams(location.search).has('sign')){
@@ -97,7 +146,8 @@
     return post({action,nonce,key,label,target,fingerprint,...(action==='permissions'?{apps:extra.apps}:{}),signature:encode(sig)});
   }
   const catalog={index:'사육현황',onepass:'출하',report:'성적',temp:'온도점검',feed:'사료',feeders:'급이현황',memo:'농장 일지',pigmom:'모돈 관리',breeding:'사양 지침',env:'환경',trace:'이력제 신고',kunok:'근옥 제어',winch:'윈치 제어',facilities:'시설 관리',files:'농장 자료',cctv:'CCTV 버튼 (HA 인증)'};
-  const watching=manage&&new URLSearchParams(location.search).get('view')==='cctv';
+  const params=new URLSearchParams(location.search);
+  const watching=manage&&params.get('view')==='cctv';
   function grants(add,d,target){
     const details=add('details','','appset');
     const summary=document.createElement('summary');
@@ -207,10 +257,21 @@
     }
   }
   const loginAction=manage&&!embedded&&!watching?'manage':'login';
+  function registrationPrompt(missing){
+    if(inApp)return externalBrowser();
+    title('기기 등록');
+    if(el('rememberHelp'))el('rememberHelp').hidden=false;
+    el('state').textContent=missing
+      ?'기존 등록 정보를 찾을 수 없습니다. 승인받은 브라우저에서 다시 확인하세요. 사이트 데이터를 지웠다면 새로 등록해 주세요.'
+      :'처음 사용하는 브라우저라면 기기 이름을 입력해 승인을 요청하세요. 이미 승인받았다면 등록한 브라우저에서 열어 주세요.';
+    el('enroll').hidden=false;
+    el('refresh').hidden=!missing;
+  }
   async function run(action='login',extra){
     if(busy)return;
     busy=true;
-    for(const id of ['refresh','enroll','manage','requests','home','details','camera','launcher','allowed'])el(id).hidden=true;
+    for(const id of ['refresh','enroll','manage','requests','home','details','camera','launcher','allowed','phase'])el(id).hidden=true;
+    if(el('rememberHelp'))el('rememberHelp').hidden=true;
     const message=text=>{el('state').textContent=text;};
     message(manage?'기기 상태 확인 중…':'기기 확인 후 앱이 자동으로 열립니다.');
     try{
@@ -220,8 +281,16 @@
       if(embedded){
         parent.postMessage({type:'farm-device',state:data.status,apps:data.apps},location.origin);return;
       }
+      if(data.status==='active'||data.status==='pending'){
+        try{localStorage.setItem('farm-registered','1');}catch{}
+      }
       // Restore the requested app without first painting device identifiers,
       // permissions and links. The new GET still checks the live session.
+      const denied=params.has('denied');
+      if(data.status==='active'&&manage&&!data.owner&&!watching&&!denied&&!params.has('manage')){
+        message('승인되었습니다. 농장 앱 목록을 엽니다.');
+        location.replace('/admin');return;
+      }
       if(!manage&&data.status==='active'){
         const page=location.pathname.slice(1).replace(/(\.html|\/)$/,'')||'index';
         if(page!=='admin'&&!data.apps?.includes(page)){location.replace('/devices.html?denied=1');return;}
@@ -231,17 +300,16 @@
         message('확인되었습니다. 앱을 여는 중입니다.');
         location.reload();return;
       }
-      el('phase').hidden=false;
-      if(data.status==='new'){
-        message('평소 농장 앱을 여는 브라우저가 맞는지 확인한 다음 등록을 요청하세요. 농장주가 승인하면 사용할 수 있습니다.');
-        el('enroll').hidden=false;return;
-      }
+      if(data.status==='new')return registrationPrompt(previouslyRegistered());
+      title('기기 승인');
       el('refresh').hidden=false;
       el('details').hidden=false;
       el('uid').textContent=data.uid;
       el('fingerprint').textContent=data.fingerprint;
       el('code').textContent=format(data.fingerprint);
       if(data.status==='pending'){
+        if(inApp)return externalBrowser();
+        if(el('rememberHelp'))el('rememberHelp').hidden=false;
         message('승인 대기 중입니다. 관리 스마트폰에서 코드를 확인한 뒤 아래 버튼을 누르세요. 요청은 24시간 동안 유효합니다.');
         if(Date.now()-data.requested>=86400000){
           message('요청이 만료되었습니다. 기기 이름을 입력해 다시 요청하세요.');
@@ -251,6 +319,7 @@
       }
       if(data.status!=='active'){message('승인이 해제된 기기입니다. 농장주에게 문의하세요.');return;}
       const apps=data.apps||[];
+      title('기기 관리');
       el('launcher').hidden=false;
       el('home').hidden=!apps.includes('index');
       // Cached registration HTML used a separate HA link.
@@ -268,7 +337,7 @@
       el('allowed').hidden=false;
       el('allowed').textContent='선택된 앱 · '+(apps.map(k=>catalog[k]).join(', ')||'없음');
       el('camera').hidden=!apps.includes('cctv');
-      if(new URLSearchParams(location.search).has('denied'))message('이 기기에 허용되지 않은 화면입니다. 농장 앱 목록에서 허용된 앱을 선택하세요.');
+      if(denied)message('이 기기에 허용되지 않은 화면입니다. 농장 앱 목록에서 허용된 앱을 선택하세요.');
       if(data.owner){
         loginTime=Date.now();
         el('saving').textContent=action==='permissions'?'앱 사용 권한을 저장했습니다.':'';
@@ -279,14 +348,19 @@
       if(embedded){
         parent.postMessage({type:'farm-device',state:[401,403,404].includes(e.status)?'denied':'offline'},location.origin);return;
       }
+      title('접속 확인');
       el('refresh').hidden=false;
-      if(e.status===404){message('이 브라우저에서 새 등록 요청을 제출해 주세요.');el('enroll').hidden=false;}
+      if(e.message==='device-storage'){
+        if(inApp)return externalBrowser();
+        message('이 브라우저에 등록 정보를 저장하거나 불러올 수 없습니다. 일반 탭에서 사이트 데이터 저장을 허용한 뒤 다시 확인하세요.');
+      }
+      else if(e.status===404&&['login','manage'].includes(e.step))registrationPrompt(true);
       else if(e.status===403)message('인증 정보가 일치하지 않습니다. 원래 등록한 브라우저에서 확인해 주세요.');
       else if(e.status===409)message('요청이 만료되었거나 상태가 바뀌었습니다. 다시 확인해 주세요.');
       else message('확인을 마치지 못했습니다. 인터넷과 쿠키 설정을 확인하고 다시 시도하세요. 승인 해제 중이었다면 목록에서 해제 상태를 다시 동기화해 주세요.');
     }finally{busy=false;}
   }
-  el('enroll').onsubmit=e=>{
+  if(!inApp)el('enroll').onsubmit=e=>{
     e.preventDefault();
     const label=el('label').value.trim();
     if(label)run('request',{label});

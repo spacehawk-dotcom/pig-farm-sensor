@@ -18,7 +18,7 @@
         return v.stringValue ?? v.doubleValue ?? v.booleanValue ?? v.timestampValue ?? null;
     }
 
-    async function readCollection(name, readTime, range, field) {
+    async function readCollection(name, readTime, range, field, request) {
         const structuredQuery = {
             from: [{collectionId: name}],
             select: {fields: fields[name].split(' ').map(fieldPath => ({fieldPath}))}
@@ -29,7 +29,7 @@
                 bound('GREATER_THAN_OR_EQUAL',range.from),bound('LESS_THAN',range.until)
             ]}};
         }
-        const response = await fetch(farm + ':runQuery', {
+        const response = await request(farm + ':runQuery', {
             method: 'POST', headers: {'Content-Type':'application/json'},
             body: JSON.stringify({structuredQuery, readTime}), signal: AbortSignal.timeout(15000)
         });
@@ -41,13 +41,13 @@
         }));
     }
 
-    async function load(readTime, range) {
+    async function load(readTime, range, request = root.FarmSession?.request) {
         const sets = await Promise.all(Object.keys(fields).map(async name => {
             if (range && name === 'feed_orders') {
-                const pages = await Promise.all(['date','deliveryDate','receivingDate'].map(f => readCollection(name, readTime, range, f)));
+                const pages = await Promise.all(['date','deliveryDate','receivingDate'].map(f => readCollection(name, readTime, range, f, request)));
                 return [name, [...new Map(pages.flat().map(row => [row.key,row])).values()]];
             }
-            return [name, await readCollection(name, readTime, range, name === 'shipments' ? 'date' : null)];
+            return [name, await readCollection(name, readTime, range, name === 'shipments' ? 'date' : null, request)];
         }));
         const data = Object.fromEntries(sets);
         data.stocks = data.stocks.find(item => item.key === 'current');
@@ -59,7 +59,7 @@
         return data;
     }
     async function documentAt(path) {
-        const response = await fetch(farm+'/'+path,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+        const response = await root.FarmSession.request(farm+'/'+path,{cache:'no-store',signal:AbortSignal.timeout(15000)});
         if (response.status === 404) return null;
         if (!response.ok) throw new Error('Read '+response.status);
         return unpack({mapValue:await response.json()});
@@ -74,7 +74,7 @@
     async function saveRecovered(report) {
         if (!report.recovered || !report.stock || !Number.isFinite(report.stock.total)) throw new Error('Missing history');
         // Create only. An existing month-end snapshot always wins.
-        const response = await fetch(farm+'/trace_months?documentId='+report.month,{
+        const response = await root.FarmSession.request(farm+'/trace_months?documentId='+report.month,{
             method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({fields:{report:{stringValue:JSON.stringify(report)},recoveredAt:{timestampValue:new Date().toISOString()}}})
         });

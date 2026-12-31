@@ -1,0 +1,22 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "sensor_logs": {
+      ".read": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && root.child('sungam_device_leases').child(auth.uid).child('until').val() > now",
+      ".write": "auth != null && auth.token.sungamRole === 'telemetry' && newData.exists()"
+    },
+    "history_logs": {
+      ".read": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && root.child('sungam_device_leases').child(auth.uid).child('until').val() > now",
+      "$time": {
+        ".write": "auth != null && auth.token.sungamRole === 'telemetry' && newData.exists() && !data.exists() && $time.matches(/^[0-9]{13}$/)"
+      }
+    },
+    "facility_logs": {
+      "$equipment": {
+        ".read": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && root.child('sungam_device_leases').child(auth.uid).child('until').val() > now && ($equipment === 'well_pump' || $equipment === 'water_pumps' || $equipment === 'mixer02')",
+        ".write": "auth != null && auth.token.sungamRole === 'telemetry' && newData.exists() && ($equipment === 'well_pump' || $equipment === 'water_pumps' || $equipment === 'mixer02')"
+      }
+    }
+  }
+}

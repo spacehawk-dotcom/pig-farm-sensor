@@ -13,6 +13,7 @@
     
     <!-- Firebase SDK (Firestore 호환 버전) 탑재 -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
 
     <!-- Google Fonts Inter & Noto Sans KR -->
@@ -640,11 +641,11 @@
         initApp();
     };
 
-    function initApp() {
+    async function initApp() {
         loadSettingsFromStorage();
         loadHistoryFromStorage();
         
-        initFirebase(); // Firestore 클라우드 초기화 시도
+        await initFirebase(); // Firestore 클라우드 초기화 시도
         setupDragAndDrop();
 
         // 당월 기본값 필터 세팅
@@ -716,7 +717,7 @@
     }
 
     // --- Firebase Firestore 연결 및 제어 엔진 ---
-    function initFirebase() {
+    async function initFirebase() {
         const config = STATE.settings.firebase;
         if (config && config.projectId && config.apiKey) {
             try {
@@ -726,6 +727,7 @@
                         projectId: config.projectId
                     });
                 }
+                await firebase.auth().signInAnonymously();
                 firestoreDB = firebase.firestore();
                 setupFirestoreListener();
                 updateDbBadge(true);

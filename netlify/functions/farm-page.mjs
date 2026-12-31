@@ -38,7 +38,7 @@ export async function servePage(request,loadDB){
       html=html.replace(/<head\b[^>]*>/i,'$&<base href="/"><script defer src="/device-watch.js?v=20261231-start" data-page="'+name+'" data-apps="'+grant.apps.join(',')+'" data-fresh="'+(grant.fresh?'1':'0')+'"></script>')
         .replace('<script defer src="/farm-app-menu.js?v=1"></script>','<script defer src="/farm-app-menu.js?v=20261231-ha"></script>')
         .replace(/db\.enablePersistence\(\{ synchronizeTabs: true \}\)\.catch\([^\n]+/,'')
-        .replace('<h1>성암농장 사육 현황</h1>','<h1>성암농장 사육 현황</h1><a href="/devices.html">기기 관리</a>');
+        .replace('<h1>성암농장 사육 현황</h1>','<h1>성암농장 사육 현황</h1><a href="/devices.html?manage=1">기기 관리</a>');
     }
     return new Response(request.method==='HEAD'?null:html,{headers});
   }catch{

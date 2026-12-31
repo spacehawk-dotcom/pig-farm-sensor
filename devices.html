@@ -2,7 +2,7 @@
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://sungamfarm.firebaseapp.com; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>성암농장 · 기기 승인</title>
+<title>성암농장 · 접속 확인</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6fc;color:#183251;font:16px/1.6 system-ui,sans-serif;word-break:keep-all}
 main{max-width:540px;padding:24px 16px;margin:4vh auto}section,article{background:white;border:1px solid #d8e2ef;border-radius:20px;padding:22px;margin:12px 0}
@@ -27,16 +27,16 @@ code,summary{overflow-wrap:anywhere}code{display:block;font-size:14px}strong{fon
 </style>
 <script defer src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-<script defer src="/farm-session.js"></script><script defer src="/farm-device.js?v=20261231-start"></script></head>
+<script defer src="/farm-session.js"></script><script defer src="/farm-device.js?v=20261231-remember"></script></head>
 <body><main>
 <b>성암농장</b>
 <section id="external" hidden aria-labelledby="externalTitle">
 <h1 id="externalTitle">농장 앱을 쓰는 브라우저에서 등록하세요</h1>
-<p>지금은 카카오톡 안에서 열려 있습니다. 기기 승인은 등록한 브라우저에서만 유효합니다.</p>
+<p id="externalReason">지금은 카카오톡 안에서 열려 있습니다. 기기 승인은 등록한 브라우저에서만 유효합니다.</p>
 <p id="handoff" role="status">자동으로 열리지 않으면 아래 버튼을 눌러 주세요.</p>
 <a id="openExternal">외부 브라우저로 열기</a>
 <hr>
-<h2>여전히 이 화면이 보이나요?</h2>
+<h2 id="externalHelp">여전히 이 화면이 보이나요?</h2>
 <p id="menuHelp">카카오톡 메뉴에서 ‘다른 브라우저로 열기’를 선택하세요.</p>
 <small id="copyHelp">또는 아래 주소를 복사해 평소 농장 앱을 쓰는 브라우저의 주소창에 붙여 넣으세요.</small>
 <input id="registrationUrl" type="url" readonly aria-label="기기 등록 주소" aria-describedby="copyHelp" value="https://sungamfarm.netlify.app/devices.html">
@@ -44,9 +44,9 @@ code,summary{overflow-wrap:anywhere}code{display:block;font-size:14px}strong{fon
 <small role="status" id="copyStatus"></small>
 </section>
 <section id="registration">
-<h1>기기 승인</h1>
+<h1 id="deviceTitle">농장 앱을 여는 중입니다</h1>
 <p id="phase" hidden>승인된 기기에서만 농장 앱을 열 수 있습니다.</p>
-<p id="state" role="status">이 브라우저의 등록 상태를 확인하고 있습니다.</p>
+<p id="state" role="status">저장된 승인 정보를 확인하고 있습니다.</p>
 <div id="requests" hidden>
 <h2 id="waiting"></h2>
 <button type="button" class="alt" id="reloadRequests">승인 요청 새로고침</button>
@@ -66,7 +66,7 @@ UID<code id="uid"></code>기기 지문<code id="fingerprint"></code></details></
 <a id="launcher" class="alt" href="/admin" hidden>농장 앱 목록</a>
 <a id="home" href="/" hidden>사육현황 열기</a>
 <button class="alt" id="refresh" hidden>승인 상태 다시 확인</button>
-<small>이 기기와 브라우저를 계속 사용해 주세요. 개인 정보 보호 모드에서는 등록 정보가 사라질 수 있습니다.</small>
+<small id="rememberHelp" hidden>일반 탭에서 처음 한 번만 승인받으세요. 다음부터는 같은 브라우저의 즐겨찾기로 열면 됩니다. 개인정보 보호 모드나 사이트 데이터 삭제 시 다시 등록해야 할 수 있습니다.</small>
 </section>
 <div id="manage" hidden>
 <h2>다른 기기 관리</h2><p>앱 사용 권한을 변경하거나 승인을 해제할 수 있습니다. CCTV 버튼은 별도로 선택하세요. 시청하려면 HA 인증이 필요합니다.</p>

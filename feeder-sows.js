@@ -55,25 +55,12 @@
     let stopped=false,stopAuth,stopSnapshot;
     const emit=(status,records)=>{if(!stopped)onChange({status,records});};
     const timer=setTimeout(()=>emit('error'),15000);
-    const load=src=>new Promise((resolve,reject)=>{
-      const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=reject;document.head.appendChild(script);
-    });
     (async()=>{
-      for(const name of ['app','auth','firestore']){
-        if(stopped)return;
-        await load(`https://www.gstatic.com/firebasejs/10.7.1/firebase-${name}-compat.js`);
-      }
-      if(stopped)return;
-      const firebase=window.firebase;
-      const app=firebase.apps.length?firebase.app():firebase.initializeApp({
-        apiKey:'AIzaSyBlptGu2gTAQKVy_yDomKkNEd_el6c1PL0',
-        authDomain:'sungamfarm.firebaseapp.com',projectId:'sungamfarm',
-        appId:'1:811107235779:web:ea65a74d09c37ba2136f76'
-      });
+      const app=window.FarmSession.app;
       stopAuth=app.auth().onAuthStateChanged(user=>{
         stopSnapshot?.();stopSnapshot=null;
         if(stopped)return;
-        if(!user){app.auth().signInAnonymously().catch(()=>{clearTimeout(timer);emit('error');});return;}
+        if(!user){window.FarmSession.user().catch(()=>{clearTimeout(timer);emit('error');});return;}
         stopSnapshot=app.firestore().collection('farms/sungamfarm/sows').onSnapshot({includeMetadataChanges:true},snapshot=>{
           clearTimeout(timer);
           emit(snapshot.metadata.fromCache?'cache':'ready',index(snapshot.docs.map(doc=>doc.data())));
