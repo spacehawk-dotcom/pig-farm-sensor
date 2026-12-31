@@ -7,6 +7,21 @@
     }
     const formatTime = time => root.VentCore.toKoreanInput(time).slice(5).replace('T', ' ');
 
+    function indoorHistory(history, sensor, range) {
+        const source = root.BatchLiveTemperature;
+        if (!source.growerEntity(sensor)) return root.VentCore.normalize(history, sensor, range);
+        const samples = [];
+        for (const row of history) {
+            const reading = row.data?.[sensor];
+            // Check freshness at collection time. Repeated exports of the same
+            // measurement share one timestamp and are deduplicated by normalize.
+            if (!Number.isFinite(row.time) || row.time > range.end || !reading ||
+                source.classify(reading, true, row.time, sensor).state !== 'ok') continue;
+            samples.push({time: reading.temperatureMeasuredAt, data: row.data});
+        }
+        return root.VentCore.normalize(samples, sensor, range);
+    }
+
     function render(batch, settings, history, status) {
         const canvas = document.getElementById('batch-temp-chart');
         const message = document.getElementById('batch-temp-status');
@@ -19,23 +34,28 @@
         const hours = Number(document.getElementById('batch-temp-period').value) || 24;
         const end = Date.now(), start = end - hours * 3600000;
         const sensor = `${batch.type === '이유사' ? '이유' : '육성'}_${batch.id}배치`;
-        const points = status === 'ready' ? root.VentCore.normalize(history, sensor, { start, end }) : [];
-        const inside = [], outside = [];
-        points.forEach((point, index) => {
-            if (index && point.time - points[index - 1].time > 1800000) {
-                inside.push({ x: points[index - 1].time + 1, y: null });
-                outside.push({ x: points[index - 1].time + 1, y: null });
-            }
-            inside.push({ x: point.time, y: point.inTemp });
-            outside.push({ x: point.time, y: point.outTemp });
-        });
+        const grower = !!root.BatchLiveTemperature.growerEntity(sensor);
+        const points = status === 'ready' ? indoorHistory(history, sensor, { start, end }) : [];
+        // Outdoor measurements keep their own log times, even if CH1 stops reporting.
+        const outdoorPoints = grower && status === 'ready'
+            ? root.VentCore.normalize(history, '외부온도', { start, end }) : points;
+        function series(rows, field) {
+            const data = [];
+            rows.forEach((point, index) => {
+                if (index && point.time - rows[index - 1].time > 1800000)
+                    data.push({ x: rows[index - 1].time + 1, y: null });
+                data.push({ x: point.time, y: point[field] });
+            });
+            return data;
+        }
+        const inside = series(points, 'inTemp'), outside = series(outdoorPoints, 'outTemp');
         const target = settings ? [{ x: start, y: settings.t1 }, { x: end, y: settings.t1 }] : [];
         chart = new root.Chart(canvas, {
             type: 'line',
             data: { datasets: [
-                { label: '🔥실내 온도', data: inside, borderColor: '#ef4444', borderWidth: 2, pointRadius: points.length === 1 ? 3 : 0, pointHoverRadius: 5 },
+                { label: grower ? '🔥근옥 CH1 실내 온도' : '🔥실내 온도', data: inside, borderColor: '#ef4444', borderWidth: 2, pointRadius: points.length === 1 ? 3 : 0, pointHoverRadius: 5 },
                 { label: '🎯1그룹 설정온도', data: target, borderColor: '#22c55e', borderWidth: 1.5, borderDash: [5, 5], pointRadius: 0 },
-                { label: '❄️외기 온도', data: outside, borderColor: '#94a3b8', borderWidth: 1.5, borderDash: [3, 3], pointRadius: points.length === 1 ? 3 : 0, pointHoverRadius: 5 }
+                { label: '❄️외기 온도', data: outside, borderColor: '#94a3b8', borderWidth: 1.5, borderDash: [3, 3], pointRadius: outdoorPoints.length === 1 ? 3 : 0, pointHoverRadius: 5 }
             ] },
             options: {
                 responsive: true, maintainAspectRatio: false, animation: false,
@@ -63,8 +83,8 @@
         });
         message.textContent = status === 'error' ? '온도 기록 연결 실패 · 다시 연결되면 자동으로 표시됩니다.'
             : status !== 'ready' ? '온도 기록을 불러오는 중입니다.'
-            : points.length ? `${sensor.replace('_', ' ')} · ${formatTime(start)} ~ ${formatTime(end)} (한국시간) · 실내 ${points.length}건${points.some(p => p.outTemp !== null) ? '' : ' · 외기 기록 없음'}`
-            : '선택 기간에 이 배치의 온도 기록이 없습니다.';
+            : points.length ? `${sensor.replace('_', ' ')} · ${formatTime(start)} ~ ${formatTime(end)} (한국시간) · 실내 ${points.length}건${outdoorPoints.some(p => p.outTemp !== null) ? '' : ' · 외기 기록 없음'}`
+            : grower ? '선택 기간에 이 배치의 근옥 CH1 실측 기록이 없습니다.' : '선택 기간에 이 배치의 온도 기록이 없습니다.';
     }
     root.BatchTemperatureChart = { render, destroy };
 })(window);

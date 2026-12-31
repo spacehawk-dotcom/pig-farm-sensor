@@ -2,16 +2,24 @@
     'use strict';
     let readings = {}, status = 'loading', connected = false, started = false;
     const MAX_AGE_MS = 15 * 60 * 1000;
-    function classify(reading, connection, now = Date.now()) {
+    function growerEntity(sensor) {
+        const batch = /^육성_([1-7])배치$/.exec(sensor)?.[1];
+        return batch ? `sensor.kunok_grower_${batch}_ch1_temperature` : null;
+    }
+
+    function classify(reading, connection, now = Date.now(), sensor) {
         if (!connection) return {state: 'connection', text: '앱 데이터 연결 확인 필요'};
+        const expected = growerEntity(sensor);
+        if (reading?.temperatureSource !== 'kunok-ch1' || !expected || reading.temperatureEntity !== expected)
+            return {state: 'unknown', text: '근옥 CH1 센서 확인 필요'};
         const time = reading?.temperatureMeasuredAt;
-        if (reading?.temperatureSource !== 'kunok-ch1' || typeof time !== 'number' || !Number.isFinite(time) || time > now + 30000)
+        if (!Number.isFinite(time) || time > now + 30000)
             return {state: 'unknown', text: '본체 수신 시각 확인 불가'};
         if (now - time >= MAX_AGE_MS) return {state: 'stale', text: '15분 이상 온도 수신 없음'};
         const raw = reading?.temp;
-        if (raw == null || String(raw).trim() === '' || !Number.isFinite(Number(raw)))
+        if (!['string', 'number'].includes(typeof raw) || String(raw).trim() === '' || !Number.isFinite(Number(raw)))
             return {state: 'unknown', text: '온도 수신 확인 불가'};
-        return {state: 'ok', text: '온도 수신 정상'};
+        return {state: 'ok', text: '근옥 CH1 실측 온도'};
     }
 
     function refreshWarning() {
@@ -23,7 +31,8 @@
         else {
             const stale = [], unknown = [];
             for (let n = 1; n <= 7; n++) {
-                const result = classify(readings[`육성_${n}배치`], true);
+                const sensor = `육성_${n}배치`;
+                const result = classify(readings[sensor], true, Date.now(), sensor);
                 if (result.state === 'stale') stale.push(n);
                 else if (result.state !== 'ok') unknown.push(n);
             }
@@ -43,8 +52,8 @@
             const raw = reading?.temp;
             const valid = (typeof raw === 'number' || typeof raw === 'string') &&
                 String(raw).trim() !== '' && Number.isFinite(Number(raw));
-            const grower = /^육성_[1-7]배치$/.test(sensor);
-            const health = grower ? classify(reading, connected && status === 'ready') : null;
+            const grower = !!growerEntity(sensor);
+            const health = grower ? classify(reading, connected && status === 'ready', Date.now(), sensor) : null;
             const available = status === 'ready' && valid && (!grower || health.state === 'ok');
             const label = available ? Number(raw).toFixed(1) + '℃' : '--℃';
             const detail = status === 'error' ? '온도 연결 실패' : status === 'loading' ? '온도 수신 중' : health ? health.text :
@@ -80,6 +89,6 @@
         } catch (error) { fail(error); }
     }
 
-    root.BatchLiveTemperature = { start, refresh, classify };
-    if (typeof module !== 'undefined' && module.exports) module.exports = {classify};
+    root.BatchLiveTemperature = { start, refresh, classify, growerEntity };
+    if (typeof module !== 'undefined' && module.exports) module.exports = {classify, growerEntity};
 })(typeof window === 'undefined' ? globalThis : window);
