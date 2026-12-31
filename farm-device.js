@@ -119,11 +119,12 @@
     };
     details.append(summary,grid,help,save);
   }
-  function renderDevices(devices){
-    const list=el('list');
-    list.replaceChildren();
-    if(!devices.length)list.textContent='다른 기기에서 등록을 요청하면 여기에 표시됩니다.';
-    for(const d of devices){
+  const waiting=d=>d.status==='pending'&&Date.now()-d.requested<86400000;
+  function updateCount(){
+    const count=el('pending').childElementCount;
+    el('waiting').textContent=count?'승인 대기 '+count+'건':'대기 중인 요청이 없습니다.';
+  }
+  function deviceCard(d){
       const card=document.createElement('article');
       function add(tag,text,css=''){
         const control=document.createElement(tag);
@@ -131,39 +132,91 @@
         return control;
       }
       const pending=d.status==='pending', revoked=d.status==='revoked';
-      const expired=pending && Date.now()-d.requested>=86400000;
+      const expired=pending&&!waiting(d);
       add('h2',d.label);
       add('small',(pending?(expired?'요청 만료':'승인 대기'):revoked?'해제됨':'승인됨')+' · '+new Date(d.lastSeen||d.requested).toLocaleString('ko-KR'));
       const target={target:d.uid,fingerprint:d.fingerprint};
       if(pending&&!expired){
+        add('small','승인하면 일반 농장 앱 사용이 허용됩니다. CCTV는 별도 설정입니다.');
         add('button','확인 코드로 승인').onclick=()=>{
-          const entered=prompt('직접 확인한 기기의 화면에 표시된 12자리 코드를 입력하세요.');
+          if(busy)return;
+          const entered=prompt(d.label+' 기기의 화면에서 직접 확인한 12자리 코드를 입력하세요.');
           if(entered===null)return;
           if(entered.toUpperCase().replace(/\s/g,'')!==d.fingerprint.slice(0,12).toUpperCase()){
             alert('코드가 일치하지 않아 승인하지 않았습니다.');return;
           }
-          run('approve',target);
+          return approve(d,card,target);
         };
-      }else add('small','코드 '+format(d.fingerprint));
+      }else if(!pending)add('small','코드 '+format(d.fingerprint));
       if(d.status==='active'&&Array.isArray(d.apps))grants(add,d,target);
       add('button',revoked?'해제 상태 다시 동기화':pending?'요청 거절':'승인 해제','danger').onclick=()=>{
         if(confirm(d.label+' 기기의 접근을 차단하시겠습니까?'))run('revoke',target);
       };
-      list.append(card);
+      return card;
+  }
+  function renderDevices(devices){
+    el('list').replaceChildren();
+    el('pending').replaceChildren();
+    for(const d of devices){
+      el(waiting(d)?'pending':'list').append(deviceCard(d));
     }
+    updateCount();
+    el('decision').textContent='';
+    el('requests').hidden=false;
     el('manage').hidden=false;
   }
-  let busy=false;
+  let busy=false,loginTime=0;
+  async function approve(d,card,target){
+    if(busy)return;
+    busy=true;
+    const message=el('decision');
+    message.textContent=d.label+' 승인 중…';
+    el('reloadRequests').disabled=true;
+    el('pending').inert=true;
+    el('manage').inert=true;
+    try{
+      // Renew only when the 10-minute session is near expiry. Never retry a
+      // decision on an ambiguous response or report success before commit.
+      if(Date.now()-loginTime>=9*60000){
+        const login=await call('login');
+        if(!login.owner||login.status!=='active')throw Object.assign(Error(),{status:403});
+        loginTime=Date.now();
+      }
+      const result=await call('approve',target);
+      const updated=result.device;
+      if(result.status!=='approved'||updated?.status!=='active'||updated.uid!==d.uid||
+         updated.fingerprint!==d.fingerprint)throw Error();
+      el('list').prepend(deviceCard(updated));
+      card.remove();
+      updateCount();
+      message.textContent=d.label+' 승인 완료. 해당 기기에서 ‘승인 상태 다시 확인’을 누르세요.';
+    }catch(e){
+      message.textContent=e.status===409?'요청이 만료되었거나 상태가 바뀌었습니다. 목록을 새로고침하세요.':
+        '승인 결과를 확인하지 못했습니다. 목록을 새로고침해 상태를 확인하세요.';
+      if([401,403].includes(e.status)){
+        el('manage').hidden=true;
+        el('requests').hidden=true;
+        el('state').textContent='관리 기기 인증을 다시 확인해 주세요.';
+        el('refresh').hidden=false;
+      }
+    }finally{
+      el('reloadRequests').disabled=false;
+      el('pending').inert=false;
+      el('manage').inert=false;
+      busy=false;
+    }
+  }
+  const loginAction=manage&&!embedded&&!watching?'manage':'login';
   async function run(action='login',extra){
     if(busy)return;
     busy=true;
-    for(const id of ['refresh','enroll','manage','home','details','camera','launcher','allowed'])el(id).hidden=true;
+    for(const id of ['refresh','enroll','manage','requests','home','details','camera','launcher','allowed'])el(id).hidden=true;
     const message=text=>{el('state').textContent=text;};
     message('기기 상태 확인 중…');
     try{
       if(action==='permissions')await call('login');
-      let data=await call(action,extra);
-      if(['approve','revoke','permissions'].includes(action)||action==='request'&&data.status==='active')data=await call('login');
+      let data=await call(action==='login'?loginAction:action,extra);
+      if(['revoke','permissions'].includes(action)||action==='request'&&data.status==='active')data=await call(loginAction);
       if(embedded){
         parent.postMessage({type:'farm-device',state:data.status,apps:data.apps},location.origin);return;
       }
@@ -200,7 +253,7 @@
         message('HA 인증 화면으로 이동합니다. Tailscale 연결을 확인하세요.');
         location.replace(el('camera').href);return;
       }
-      message(data.owner?'관리 스마트폰입니다. 기기별 앱 권한을 선택하고 저장하세요.':'승인된 기기입니다.');
+      message(data.owner?'관리 스마트폰입니다. 기기 이름과 확인 코드를 대조해 승인하세요.':'승인된 기기입니다.');
       el('allowed').hidden=false;
       el('allowed').textContent='선택된 앱 · '+(apps.map(k=>catalog[k]).join(', ')||'없음');
       el('camera').hidden=!apps.includes('cctv');
@@ -214,8 +267,10 @@
       }
       if(new URLSearchParams(location.search).has('denied'))message('이 기기에 허용되지 않은 화면입니다. 농장 앱 목록에서 허용된 앱을 선택하세요.');
       if(data.owner){
+        loginTime=Date.now();
         el('saving').textContent=action==='permissions'?'앱 사용 권한을 저장했습니다.':'';
-        renderDevices((await call('list')).devices);
+        renderDevices(data.devices||(await call('list')).devices);
+        el('refresh').hidden=true;
       }
     }catch(e){
       if(embedded){
@@ -234,5 +289,6 @@
     if(label)run('request',{label});
   };
   el('refresh').onclick=()=>run();
+  el('reloadRequests').onclick=()=>run();
   run();
 })();

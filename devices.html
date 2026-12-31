@@ -20,10 +20,14 @@ code,summary{overflow-wrap:anywhere}code{display:block;font-size:14px}strong{fon
 .grants label{display:flex;align-items:center;gap:8px;padding:9px;background:#f1f6fd;border-radius:9px;font-size:15px}
 .grants input{width:19px;height:19px;margin:0;accent-color:#08665b}.grants label:has(:checked){background:#ddf6ed;color:#10564b}
 #camera{background:#08665b}#saving{color:#075b4e}
+#requests{margin:16px 0;border-block:1px solid #d8e2ef;padding:14px 0}
+#requests article{background:#f3fbf8;border-color:#a5d6c8;padding:14px}
+#requests h2{margin-bottom:4px}#decision{color:#08665b;font-weight:650}
+#pending button:not(.danger){background:#08665b}
 </style>
 <script defer src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-<script defer src="/farm-session.js"></script><script defer src="/farm-device.js?v=20261231-ha"></script></head>
+<script defer src="/farm-session.js"></script><script defer src="/farm-device.js?v=20261231-quick"></script></head>
 <body><main>
 <b>성암농장</b>
 <section id="external" hidden aria-labelledby="externalTitle">
@@ -43,6 +47,12 @@ code,summary{overflow-wrap:anywhere}code{display:block;font-size:14px}strong{fon
 <h1>기기 승인</h1>
 <p id="phase" hidden>승인된 기기에서만 농장 앱을 열 수 있습니다.</p>
 <p id="state" role="status">이 브라우저의 등록 상태를 확인하고 있습니다.</p>
+<div id="requests" hidden>
+<h2 id="waiting"></h2>
+<button type="button" class="alt" id="reloadRequests">승인 요청 새로고침</button>
+<p role="status" id="decision"></p>
+<div id="pending"></div>
+</div>
 <form id="enroll" hidden>
 <label for="label">기기 이름</label><input id="label" required maxlength="40" autocomplete="off" placeholder="예) 김철수 스마트폰">
 <button>이 기기 등록 요청</button></form>
@@ -59,7 +69,7 @@ UID<code id="uid"></code>기기 지문<code id="fingerprint"></code></details></
 <small>이 기기와 브라우저를 계속 사용해 주세요. 개인 정보 보호 모드에서는 등록 정보가 사라질 수 있습니다.</small>
 </section>
 <div id="manage" hidden>
-<h2>다른 기기 관리</h2><p>승인 시 일반 농장 앱이 기본으로 선택됩니다. CCTV 버튼은 별도로 선택하세요. 시청하려면 HA 인증이 필요합니다. 기기 이름과 확인 코드를 대조하세요.</p>
+<h2>다른 기기 관리</h2><p>앱 사용 권한을 변경하거나 승인을 해제할 수 있습니다. CCTV 버튼은 별도로 선택하세요. 시청하려면 HA 인증이 필요합니다.</p>
 <p id="saving" role="status"></p><div id="list"></div></div>
 <noscript>이 화면은 자바스크립트가 필요합니다.</noscript>
 </main></body></html>

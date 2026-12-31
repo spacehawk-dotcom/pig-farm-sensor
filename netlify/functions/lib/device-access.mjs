@@ -41,7 +41,7 @@ export async function pageAccess(db,request,name,uid){
 }
 function proof(uid,body){
   const {action,nonce,key,signature,label='',target='',fingerprint=''}=body;
-  requireThat(['request','login','list','approve','revoke','permissions'].includes(action),400);
+  requireThat(['request','login','manage','list','approve','revoke','permissions'].includes(action),400);
   requireThat(typeof nonce==='string' && /^[\w-]{43}$/.test(nonce) &&
     typeof key==='string' && /^[\w-]{122}$/.test(key) &&
     typeof signature==='string' && /^[\w-]{86}$/.test(signature),400);
@@ -64,6 +64,10 @@ function proof(uid,body){
 }
 export function mergeLease(previous,next){
   return (previous?.version||0)>=next.version ? previous : next;
+}
+function deviceSummary(uid,record){
+  const {label,status,fingerprint,requested,lastSeen}=record;
+  return {uid,label,status,fingerprint,requested,lastSeen,apps:permissions(record)};
 }
 // Registry, challenges and the pinned owner are inaccessible to client SDKs.
 // Every state transition checks current state and consumes its challenge atomically.
@@ -96,11 +100,12 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
   }
   const fingerprint=proof(uid,body);
   const result=await db.runTransaction(async tx=>{
-    const entries=(await tx.get(challenge)).data()?.entries||[];
-    const current=(await tx.get(ref)).data();
-    const pin=(await tx.get(db.doc('sungam_security/owner'))).data();
     const targetRef=target?db.doc('sungam_devices/'+target):null;
-    const other=targetRef?(await tx.get(targetRef)).data():null;
+    const refs=[challenge,ref,db.doc('sungam_security/owner')];
+    if(targetRef)refs.push(targetRef);
+    const snapshots=tx.getAll?await tx.getAll(...refs):await Promise.all(refs.map(r=>tx.get(r)));
+    const [challenges,current,pin,other]=snapshots.map(s=>s.data());
+    const entries=challenges?.entries||[];
     const now=clock();
     requireThat(entries.some(e=>e.nonce===body.nonce && e.expires>now),409);
     tx.set(challenge,{entries:entries.filter(e=>e.nonce!==body.nonce&&e.expires>now)});
@@ -117,7 +122,7 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
       return {...self,requested:now};
     }
     if(action==='request')return {...self,requested:current.requested};
-    if(action==='login'){
+    if(action==='login'||action==='manage'){
       if(current.status!=='active' && !(owner&&current.status==='pending'))return {...self,requested:current.requested};
       const token=random(), until=now+lifetime, version=current.version+1;
       const sessions=current.sessions.filter(s=>s.expires>now && s.digest!==cookie?.digest).slice(-7);
@@ -138,7 +143,7 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
     if(action==='approve'){
       requireThat(other.status==='pending' && now-other.requested<86400000,409);
       tx.update(targetRef,{status:'active',decided:now,version});
-      return {status:'approved'};
+      return {status:'approved',device:deviceSummary(target,{...other,status:'active'})};
     }
     tx.update(targetRef,{status:'revoked',decided:now,version,sessions:[],until:0,...clearCamera});
     return {status:'revoked',lease:{uid:target,until:0,version}};
@@ -148,12 +153,11 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
     const actual=await mirror(lease.uid,{until:lease.until,version:lease.version});
     requireThat(actual?.version===lease.version||actual?.version>lease.version&&actual.until>0&&lease.until>0,409);
   }
-  if(action==='list'){
+  // Only the pinned owner's successful signed management login can include
+  // a roster. Ordinary logins and embedded session checks never request it.
+  if(action==='list'||(action==='manage'&&token&&data.owner&&data.status==='active')){
     const list=await db.collection('sungam_devices').orderBy('requested','desc').get();
-    data.devices=list.docs.filter(d=>d.id!==uid).map(d=>{
-      const {label,status,fingerprint,requested,lastSeen}=d.data();
-      return {uid:d.id,label,status,fingerprint,requested,lastSeen,apps:permissions(d.data())};
-    });
+    data.devices=list.docs.filter(d=>d.id!==uid).map(d=>deviceSummary(d.id,d.data()));
   }
   return {...data,...(token?{setCookie:'__Host-sungam='+uid+'.'+token+'; Path=/; Max-Age='+lifetime/1000+'; Secure; HttpOnly; SameSite=Strict'}:{})};
 }
