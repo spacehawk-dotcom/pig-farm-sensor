@@ -1,3 +1,6 @@
+// Temporary public access to the farm web apps. Set false and redeploy
+// to resume the saved device policy. HA and bridge credentials are separate.
+export const deviceApprovalPaused=true;
 export const publicApps=['index','onepass','report','temp','feed','feeders','memo','pigmom','breeding','env','trace'];
 export const haApps=['kunok','winch','facilities','files'];
 export const apps=[...publicApps,...haApps,'cctv'];

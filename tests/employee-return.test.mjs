@@ -9,7 +9,7 @@ const google='Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 GSA/350.0 Mobile/15E148 
 const safari='Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/18.3 Mobile/15E148 Safari/604.1';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function open({ua=safari,path='/index',keys=[],remembered=false,status='active',apps=['index'],storage=true,challengeError=false,restore}={}){
+async function open({ua=safari,path='/index',keys=[],remembered=false,status='active',apps=['index'],storage=true,challengeError=false,restore,paused=false}={}){
   const nodes={},moves=[],calls=[],copied=[];
   for(const [tag,id] of html.matchAll(/<[^>]+ id="([^"]+)"[^>]*>/g))
     nodes[id]={hidden:tag.includes(' hidden')};
@@ -23,7 +23,7 @@ async function open({ua=safari,path='/index',keys=[],remembered=false,status='ac
   window.parent=window;
   const url=new URL(path,'https://sungamfarm.netlify.app');
   const context={
-    window,document:{getElementById:id=>nodes[id]},navigator:{userAgent:ua,clipboard:{writeText:t=>copied.push(t)}},
+    window,document:{documentElement:{dataset:{approvalPaused:String(paused)}},getElementById:id=>nodes[id]},navigator:{userAgent:ua,clipboard:{writeText:t=>copied.push(t)}},
     URLSearchParams,TextEncoder,btoa,setTimeout:fn=>queueMicrotask(fn),
     location:{origin:url.origin,pathname:url.pathname,search:url.search,
       replace:next=>moves.push(next),reload:()=>moves.push('reload')},
@@ -44,6 +44,17 @@ async function open({ua=safari,path='/index',keys=[],remembered=false,status='ac
   await tick();
   return {nodes,moves,calls,copied};
 }
+test('old registration bookmarks return to index while paused and do not enroll anyone',async()=>{
+  for(const ua of [safari,google,'KakaoTalk']){
+    const f=await open({ua,path:'/devices.html?denied=1',paused:true});
+    assert.deepEqual(f.moves,['/index']);
+    assert.deepEqual(f.calls,[]);
+    assert.equal(f.nodes.enroll.onsubmit,undefined);
+  }
+  const f=await open({path:'/devices.html?manage=1',paused:true});
+  assert.ok(f.nodes.enroll.hidden&&f.nodes.manage.hidden);
+  assert.equal(f.nodes.home.hidden,false);
+});
 test('unregistered embedded browsers offer a fixed external URL without requesting enrollment',async()=>{
   for(const ua of [google,'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148','Android 15; wv)']){
     const {nodes,calls,copied}=await open({ua,path:'/devices.html?next=https://example.invalid'});

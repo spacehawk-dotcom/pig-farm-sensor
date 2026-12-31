@@ -7,6 +7,14 @@
     if(heading)heading.textContent=text;
   };
   const embedded=window.parent!==window;
+  const paused=document.documentElement?.dataset?.approvalPaused==='true';
+  if(paused){
+    // Old bookmarks and tabs must not create new enrollment requests.
+    if(embedded)return;
+    if(new URLSearchParams(location.search).get('manage')!=='1'){
+      location.replace('/index');return;
+    }
+  }
   if(embedded && !new URLSearchParams(location.search).has('renew')){document.body.hidden=true;return;}
   // Registration belongs to the browser that stores the signing key.
   // Preserve existing Google app registrations, but do not enroll new webviews.
@@ -146,7 +154,7 @@
     const {label='',target='',fingerprint=''}=extra;
     const data=JSON.stringify(['sungam-v1',location.origin,uid,nonce,action,key,label,target,fingerprint,...(action==='permissions'?[extra.apps]:[])]);
     const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(data));
-    const mayRestore=allowRestore&&!embedded&&!watching&&(action==='login'||action==='manage');
+    const mayRestore=allowRestore&&!paused&&!embedded&&!watching&&(action==='login'||action==='manage');
     let result;
     try{
       result=await post({action,nonce,key,label,target,fingerprint,...(action==='permissions'?{apps:extra.apps}:{}),signature:encode(sig)});
@@ -281,6 +289,12 @@
   }
   const loginAction=manage&&!embedded&&!watching?'manage':'login';
   function registrationPrompt(missing){
+    if(paused){
+      title('기기 승인 일시 중지');
+      el('state').textContent='현재 사육현황은 기기 승인 없이 열 수 있습니다. 기기 관리는 기존 관리자 기기에서만 가능합니다.';
+      el('home').hidden=false;
+      return;
+    }
     if(inApp)return externalBrowser();
     title('기기 등록');
     if(el('rememberHelp'))el('rememberHelp').hidden=false;
@@ -326,6 +340,7 @@
         message('확인되었습니다. 앱을 여는 중입니다.');
         location.reload();return;
       }
+      if(paused&&!data.owner)return registrationPrompt(false);
       if(data.status==='new')return registrationPrompt(previouslyRegistered()?'key':false);
       if(data.status==='unregistered')return registrationPrompt('record');
       title('기기 승인');
@@ -366,6 +381,7 @@
       el('camera').hidden=!apps.includes('cctv');
       if(denied)message('이 기기에 허용되지 않은 화면입니다. 농장 앱 목록에서 허용된 앱을 선택하세요.');
       if(data.owner){
+        if(paused)message('기기 승인을 일시 중지했습니다. 저장된 앱 권한은 차단을 다시 켜면 적용됩니다.');
         loginTime=Date.now();
         el('saving').textContent=action==='permissions'?'앱 사용 권한을 저장했습니다.':'';
         renderDevices(data.devices||(await call('list')).devices);
@@ -377,6 +393,7 @@
       }
       title('접속 확인');
       el('refresh').hidden=false;
+      if(paused&&e.status===404&&e.step==='manage')return registrationPrompt(false);
       if(e.message==='device-storage'){
         if(inApp)return externalBrowser();
         message('이 브라우저에 등록 정보를 저장하거나 불러올 수 없습니다. 일반 탭에서 사이트 데이터 저장을 허용한 뒤 다시 확인하세요.');
@@ -388,7 +405,7 @@
       else message('확인을 마치지 못했습니다. 인터넷과 쿠키 설정을 확인하고 다시 시도하세요. 승인 해제 중이었다면 목록에서 해제 상태를 다시 동기화해 주세요.');
     }finally{busy=false;}
   }
-  if(!inApp)el('enroll').onsubmit=e=>{
+  if(!inApp&&!paused)el('enroll').onsubmit=e=>{
     e.preventDefault();
     const label=el('label').value.trim();
     if(label)run('request',{label});

@@ -1,4 +1,5 @@
 import {enabled,authorized,pageAccess,origin} from './lib/device-access.mjs';
+import {deviceApprovalPaused} from './lib/farm-policy.mjs';
 import {getApps,initializeApp,cert} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
 import {getAuth} from 'firebase-admin/auth';
@@ -17,13 +18,13 @@ export default async function(request){
   const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   try{
     if(request.method==='GET'){
-      if(new URL(request.url).origin!==origin||!await pageAccess(database(),request,'feeders'))return json({error:'승인된 기기만 조회할 수 있습니다.'},403);
+      if(new URL(request.url).origin!==origin||(!deviceApprovalPaused&&!await pageAccess(database(),request,'feeders')))return json({error:'승인된 기기만 조회할 수 있습니다.'},403);
       const bearer=/^Bearer ([^\s]+)$/.exec(request.headers.get('authorization')||'');
       if(!bearer)return json({error:'농장 로그인이 필요합니다.'},401);
       const auth=getAuth(monitorApp());
       const identity=await auth.verifyIdToken(bearer[1]).catch(()=>null);
       if(!identity)return json({error:'로그인을 다시 확인하세요.'},401);
-      if(enabled()?!(await authorized(database(),request,identity.uid)):
+      if(!deviceApprovalPaused&&enabled()?!(await authorized(database(),request,identity.uid)):
          process.env.SUNGAM_REQUIRE_ROLES==='true'&&!['operator','viewer'].includes(identity.sungamRole))
         return json({error:'승인된 기기만 조회할 수 있습니다.'},403);
       const params=new URL(request.url).searchParams,action=params.get('action');

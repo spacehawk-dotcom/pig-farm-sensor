@@ -1,6 +1,7 @@
 // Publish only client resources. Never publish the repository, local exports or server files.
-import {mkdir,copyFile,readdir,lstat} from 'node:fs/promises';
+import {mkdir,copyFile,readdir,lstat,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {deviceApprovalPaused} from '../netlify/functions/lib/farm-policy.mjs';
 const out=resolve('farm-public');
 await mkdir(out,{recursive:true});
 if(!(await lstat(out)).isDirectory())throw Error('Invalid publication directory');
@@ -18,6 +19,9 @@ for (const entry of await readdir(out,{withFileTypes:true})) {
 }
 for(const file of files){
   if(!(await lstat(file)).isFile())throw Error('Invalid static file '+file);
-  await copyFile(file,resolve(out,file));
+  if(file==='devices.html'&&deviceApprovalPaused){
+    const html=await readFile(file,'utf8');
+    await writeFile(resolve(out,file),html.replace('<html lang="ko">','<html lang="ko" data-approval-paused="true">'));
+  }else await copyFile(file,resolve(out,file));
 }
-console.log('Published client files:',files.length,'Device mode:',mode);
+console.log('Published client files:',files.length,'Device mode:',mode,'Approval paused:',deviceApprovalPaused);

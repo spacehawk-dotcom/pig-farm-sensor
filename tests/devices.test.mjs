@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkFlow} from '../security/device-flow.mjs';
+import {deviceApprovalPaused} from '../netlify/functions/lib/farm-policy.mjs';
 import {readFileSync,mkdtempSync,cpSync,rmSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -31,6 +32,7 @@ test('enforced publication contains only registration HTML, fails closed on stal
     for(const file of readdirSync('.').filter(f=>/\.(html|js|css|svg)$/.test(f)))cpSync(file,join(dir,file));
     build('enforce');
     assert.deepEqual(readdirSync(join(dir,'farm-public')).filter(f=>f.endsWith('.html')),['devices.html']);
+    assert.equal(readFileSync(join(dir,'farm-public','devices.html'),'utf8').includes('data-approval-paused="true"'),deviceApprovalPaused);
     const route=readFileSync('netlify/functions/farm-page.mjs','utf8');
     for(const file of readdirSync('.').filter(f=>f.endsWith('.html')&&f!=='devices.html'))assert.ok(route.includes('"/'+file+'"'),file);
     assert.throws(()=>build('enforced'));
@@ -41,9 +43,27 @@ test('enforced publication contains only registration HTML, fails closed on stal
   }finally{rmSync(dir,{recursive:true,force:true})}
 });
 
-import {config,servePage} from '../netlify/functions/farm-page.mjs';
+import pageHandler,{config,servePage} from '../netlify/functions/farm-page.mjs';
 import {origin,session,access,authorized} from '../netlify/functions/lib/device-access.mjs';
 import {webcrypto,createHash} from 'node:crypto';
+
+test('paused site opens all listed farm routes without a session, watcher or permission menu',async()=>{
+  const open=deviceApprovalPaused?pageHandler:req=>servePage(req,()=>assert.fail('unexpected DB read'),true);
+  for(const path of config.path){
+    for(const cookie of ['', '__Host-sungam=expired.'+'a'.repeat(43)]){
+      const response=await open(new Request(origin+path,{headers:{cookie}}));
+      assert.equal(response.status,200,path);
+      assert.match(response.headers.get('cache-control'),/no-store/);
+      const html=await response.text();
+      assert.match(html,/<base href="\/">/,path);
+      assert.doesNotMatch(html,/farm-device\.js|farm-app-menu\.js|device-watch\.js|devices\.html|이 기기 등록 요청/,path);
+      if(path==='/index'||path==='/admin')assert.match(html,/homeassistant\.tail27954d\.ts\.net\/local\/sungam-cctv\.html/);
+    }
+  }
+  assert.equal((await open(new Request(origin+'/index',{method:'POST'}))).status,403);
+  assert.equal((await open(new Request(origin+'/devices.html'))).status,403);
+  assert.equal((await open(new Request('https://example.org/index'))).status,403);
+});
 
 async function recoveryFixture(){
   const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
