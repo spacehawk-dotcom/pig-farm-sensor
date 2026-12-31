@@ -3,6 +3,7 @@ import {createHash,createPublicKey,randomBytes,verify} from 'node:crypto';
 
 export const origin='https://sungamfarm.netlify.app';
 export const lifetime=10*60*1000;
+const renewalMargin=210000;
 const validUid=value=>typeof value==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 const random=()=>randomBytes(32).toString('base64url');
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -29,6 +30,10 @@ export async function authorized(db,req,uid){
 }
 // Web pages are gated separately from the optional HA and database migration.
 export async function pageAccess(db,request,name,uid){
+  const grant=await pageGrant(db,request,name,uid);
+  return grant?grant.apps:grant;
+}
+export async function pageGrant(db,request,name,uid){
   const ticket=session(request);
   if(!ticket||(uid!==undefined&&uid!==ticket.uid))return null;
   const record=(await db.doc('sungam_devices/'+ticket.uid).get()).data();
@@ -36,8 +41,12 @@ export async function pageAccess(db,request,name,uid){
   const pin=record.apps==null&&record.fingerprint?
     (await db.doc('sungam_security/owner').get()).data():null;
   const apps=permissions(record,isOwner(ticket.uid,record,pin));
-  if(!validSession(record,ticket))return null;
-  return name==='admin'||apps.includes(name)?apps:false;
+  const now=Date.now();
+  if(!validSession(record,ticket,now))return null;
+  if(name!=='admin'&&!apps.includes(name))return false;
+  // Only defer a redundant menu check for this exact, freshly verified cookie.
+  // Strict database leases still take the signed renewal path on entry.
+  return {apps,fresh:!enabled()&&validSession(record,ticket,now+renewalMargin)};
 }
 function proof(uid,body){
   const {action,nonce,key,signature,label='',target='',fingerprint=''}=body;
@@ -83,7 +92,7 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
     if(enabled()||cookie?.uid!==uid)return {status:'login'};
     return db.runTransaction(async tx=>{
       const record=(await tx.get(ref)).data();
-      if(!validSession(record,cookie,clock()+210000))return {status:'login'};
+      if(!validSession(record,cookie,clock()+renewalMargin))return {status:'login'};
       const pin=record.apps==null?(await tx.get(db.doc('sungam_security/owner'))).data():null;
       return {status:'active',apps:permissions(record,isOwner(uid,record,pin))};
     });

@@ -81,7 +81,7 @@
       if(!response.ok)throw Object.assign(Error(),{status:response.status});
       return response.json();
     }
-    if(embedded&&action==='login'){
+    if(embedded&&action==='login'&&!new URLSearchParams(location.search).has('sign')){
       const menu=await post({action:'menu'}).catch(err=>{
         if(err.status===400||err.status===403)return {status:'login'};
         throw err;
@@ -212,13 +212,24 @@
     busy=true;
     for(const id of ['refresh','enroll','manage','requests','home','details','camera','launcher','allowed'])el(id).hidden=true;
     const message=text=>{el('state').textContent=text;};
-    message('기기 상태 확인 중…');
+    message(manage?'기기 상태 확인 중…':'기기 확인 후 앱이 자동으로 열립니다.');
     try{
       if(action==='permissions')await call('login');
       let data=await call(action==='login'?loginAction:action,extra);
       if(['revoke','permissions'].includes(action)||action==='request'&&data.status==='active')data=await call(loginAction);
       if(embedded){
         parent.postMessage({type:'farm-device',state:data.status,apps:data.apps},location.origin);return;
+      }
+      // Restore the requested app without first painting device identifiers,
+      // permissions and links. The new GET still checks the live session.
+      if(!manage&&data.status==='active'){
+        const page=location.pathname.slice(1).replace(/(\.html|\/)$/,'')||'index';
+        if(page!=='admin'&&!data.apps?.includes(page)){location.replace('/devices.html?denied=1');return;}
+        const last=Number(sessionStorage.getItem('farm-return'));
+        if(Date.now()-last<10000)throw Error();
+        sessionStorage.setItem('farm-return',String(Date.now()));
+        message('확인되었습니다. 앱을 여는 중입니다.');
+        location.reload();return;
       }
       el('phase').hidden=false;
       if(data.status==='new'){
@@ -257,14 +268,6 @@
       el('allowed').hidden=false;
       el('allowed').textContent='선택된 앱 · '+(apps.map(k=>catalog[k]).join(', ')||'없음');
       el('camera').hidden=!apps.includes('cctv');
-      if(!manage){
-        const page=location.pathname.slice(1).replace(/(\.html|\/)$/,'')||'index';
-        if(page!=='admin'&&!apps.includes(page)){location.replace('/devices.html?denied=1');return;}
-        const last=Number(sessionStorage.getItem('farm-return'));
-        if(Date.now()-last<10000)throw Error();
-        sessionStorage.setItem('farm-return',String(Date.now()));
-        location.reload();return;
-      }
       if(new URLSearchParams(location.search).has('denied'))message('이 기기에 허용되지 않은 화면입니다. 농장 앱 목록에서 허용된 앱을 선택하세요.');
       if(data.owner){
         loginTime=Date.now();

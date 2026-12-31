@@ -1,11 +1,11 @@
 import {getApps,initializeApp,cert} from 'firebase-admin/app';
-import {getFirestore} from 'firebase-admin/firestore';
-import {getDatabase} from 'firebase-admin/database';
-import {getAuth} from 'firebase-admin/auth';
+import {initializeFirestore} from 'firebase-admin/firestore';
 import errors from './winch-errors.cjs';
 import {mergeLease,enabled} from './device-access.mjs';
 
+let services;
 export function admin(){
+  if(services)return services;
   // During pre-registration use the existing server-only Firestore identity.
   // A separate service account is required for strict access and RTDB.
   const account=process.env.DEVICE_FIREBASE_SERVICE_ACCOUNT||(!enabled()&&
@@ -16,13 +16,20 @@ export function admin(){
     projectId:'sungamfarm',credential:cert(credentials),
     databaseURL:'https://sungamfarm-default-rtdb.firebaseio.com'
   },'farm-devices');
-  return {
-    db:getFirestore(app),
-    verify:token=>getAuth(app).verifyIdToken(token),
+  // Page checks need only Firestore. Keep the Auth and RTDB modules off
+  // that startup path and reuse connections, never authorization results.
+  services={
+    db:initializeFirestore(app,{preferRest:true}),
+    async verify(token){
+      const {getAuth}=await import('firebase-admin/auth');
+      return getAuth(app).verifyIdToken(token);
+    },
     async mirror(uid,lease){
+      const {getDatabase}=await import('firebase-admin/database');
       const ref=getDatabase(app).ref('sungam_device_leases/'+uid);
       const result=await ref.transaction(current=>mergeLease(current,lease));
       return result.snapshot.val();
     }
   };
+  return services;
 }

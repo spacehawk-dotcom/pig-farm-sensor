@@ -2,8 +2,8 @@
 (() => {
   'use strict';
   try{sessionStorage.removeItem('farm-return');}catch{}
-  const {page}=document.currentScript.dataset;
-  let last=0, frame, timeout, timer, locked=false;
+  const {page,fresh}=document.currentScript.dataset;
+  let last=0, frame, timeout, timer, locked=false, signNow=fresh==='0';
   function lock(){
     if(locked)return;
     locked=true;
@@ -27,7 +27,8 @@
     if(Date.now()-last>=8*60000)document.documentElement.style.visibility='hidden';
     frame=document.createElement('iframe');
     frame.hidden=true;
-    frame.src='/devices.html?renew=1';
+    frame.src=signNow?'/devices.html?renew=1&sign=1':'/devices.html?renew=1';
+    signNow=false;
     timeout=setTimeout(()=>finish('offline'),45000);
     document.body.append(frame);
   }
@@ -41,8 +42,16 @@
   });
   addEventListener('pageshow',e=>{if(e.persisted)check();});
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden&&Date.now()-last>60000)check();
+    if(!document.hidden&&(signNow||Date.now()-last>60000))check();
   });
-  last=Date.now();
-  check();
+  // A fresh, server-gated page already carries the live permissions. Count
+  // the navigation itself against the normal three-minute recheck period.
+  const elapsed=performance.now();
+  if(fresh==='1'&&elapsed<180000){
+    last=Date.now()-elapsed;
+    timer=setTimeout(check,180000-elapsed);
+  }else{
+    last=Date.now();
+    check();
+  }
 })();

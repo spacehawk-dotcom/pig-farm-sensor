@@ -1,6 +1,17 @@
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {pageAccess,session,origin} from './lib/device-access.mjs';
+import {pageGrant,session,origin} from './lib/device-access.mjs';
+
+// Only unpersonalized build files are reusable. Every request still checks
+// the live device document before returning any protected HTML.
+const templates=new Map();
+async function template(name){
+  if(!templates.has(name)){
+    const html=await readFile(resolve(name+'.html'),'utf8');
+    templates.set(name,html);
+  }
+  return templates.get(name);
+}
 
 // Keep literal paths for Netlify's build-time route parser. In protected
 // mode the publication directory contains only the enrollment page and assets.
@@ -20,11 +31,11 @@ export async function servePage(request,loadDB){
     if(url.origin!==origin||!config.path.includes(url.pathname)||!['GET','HEAD'].includes(request.method))
       return new Response(null,{status:403,headers});
     const name=url.pathname.slice(1).replace(/(\.html|\/)$/,'')||'index';
-    const allowed=session(request)?await pageAccess(await loadDB(),request,name):null;
-    if(allowed===false)return new Response(null,{status:303,headers:{...headers,Location:'/devices.html?denied=1'}});
-    let html=await readFile(resolve((allowed?name:'devices')+'.html'),'utf8');
-    if(allowed){
-      html=html.replace(/<head\b[^>]*>/i,'$&<base href="/"><script defer src="/device-watch.js?v=20261230-g1" data-page="'+name+'" data-apps="'+allowed.join(',')+'"></script>')
+    const grant=session(request)?await pageGrant(await loadDB(),request,name):null;
+    if(grant===false)return new Response(null,{status:303,headers:{...headers,Location:'/devices.html?denied=1'}});
+    let html=await template(grant?name:'devices');
+    if(grant){
+      html=html.replace(/<head\b[^>]*>/i,'$&<base href="/"><script defer src="/device-watch.js?v=20261231-start" data-page="'+name+'" data-apps="'+grant.apps.join(',')+'" data-fresh="'+(grant.fresh?'1':'0')+'"></script>')
         .replace('<script defer src="/farm-app-menu.js?v=1"></script>','<script defer src="/farm-app-menu.js?v=20261231-ha"></script>')
         .replace(/db\.enablePersistence\(\{ synchronizeTabs: true \}\)\.catch\([^\n]+/,'')
         .replace('<h1>성암농장 사육 현황</h1>','<h1>성암농장 사육 현황</h1><a href="/devices.html">기기 관리</a>');

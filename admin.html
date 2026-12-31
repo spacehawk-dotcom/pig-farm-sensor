@@ -4,9 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>성암농장 앱 런처</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        .hidden { display: none; }
+        .sf-header a { text-decoration: none; }
+        .sf-header { line-height: 1.5; }
+        .sf-header svg, .sf-launcher svg { display: block; }
         body {
             margin: 0;
             background: #f5f7ff;
@@ -523,6 +526,13 @@
             // Preserve notes created by the temporary local-only screen, if any.
             const memos = getMemos();
             if (Array.isArray(memos) && memos.length) {
+                // Only the legacy local memo dialog uses these libraries.
+                const icons = document.createElement('link');
+                icons.rel = 'stylesheet';
+                icons.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css';
+                const styles = document.createElement('script');
+                styles.src = 'https://cdn.tailwindcss.com';
+                document.head.append(icons, styles);
                 document.getElementById('local-memos-link').classList.remove('hidden');
             }
         });
