@@ -1,5 +1,4 @@
-// During enrollment this controls which launch shortcuts are shown.
-// The camera bridge makes its own server-side decision on every grant.
+// Device permissions control shortcut visibility. HA authenticates CCTV itself.
 (()=>{
   'use strict';
   if(window.parent!==window)return;
@@ -24,7 +23,6 @@
       if(!key)continue;
       if(!previous.has(link))previous.set(link,{key,display:link.style.display});
       link.style.display=visible.has(key)?previous.get(link).display:'none';
-      if(key==='cctv'&&visible.has(key))link.href='/devices.html?view=cctv';
     }
   }
   const gate=document.querySelector('script[data-apps][data-page]');

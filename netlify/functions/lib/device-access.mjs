@@ -1,4 +1,4 @@
-import {permissions,checkSelection,isOwner,issueCamera,clearCamera} from './farm-policy.mjs';
+import {permissions,checkSelection,isOwner,clearCamera} from './farm-policy.mjs';
 import {createHash,createPublicKey,randomBytes,verify} from 'node:crypto';
 
 export const origin='https://sungamfarm.netlify.app';
@@ -41,7 +41,7 @@ export async function pageAccess(db,request,name,uid){
 }
 function proof(uid,body){
   const {action,nonce,key,signature,label='',target='',fingerprint=''}=body;
-  requireThat(['request','login','list','approve','revoke','permissions','watch'].includes(action),400);
+  requireThat(['request','login','list','approve','revoke','permissions'].includes(action),400);
   requireThat(typeof nonce==='string' && /^[\w-]{43}$/.test(nonce) &&
     typeof key==='string' && /^[\w-]{122}$/.test(key) &&
     typeof signature==='string' && /^[\w-]{86}$/.test(signature),400);
@@ -71,8 +71,10 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
   requireThat(validUid(uid) && body && typeof body==='object',400);
   const {action,target}=body, challenge=db.doc('sungam_challenges/'+uid);
   const ref=db.doc('sungam_devices/'+uid);
+  // Old clients must not obtain a camera ticket, even with a valid device session.
+  requireThat(action!=='watch',410);
   // A menu refresh can reuse the signed session without extending its expiry.
-  // This path never issues a session, an owner action or a camera grant.
+  // This path never issues a session or performs an owner action.
   if(action==='menu'){
     if(enabled()||cookie?.uid!==uid)return {status:'login'};
     return db.runTransaction(async tx=>{
@@ -124,12 +126,6 @@ export async function access({db,uid,body,mirror,clock=Date.now,cookie}){
       return {...self,status:'active',until,token,lease:{uid,until,version}};
     }
     requireThat(current.status==='active'&&cookie?.uid===uid&&validSession(current,cookie,now));
-    if(action==='watch'){
-      requireThat(self.apps.includes('cctv'));
-      const {ticket,fields}=issueCamera(now);
-      tx.update(ref,fields);
-      return {ticket};
-    }
     requireThat(owner);
     if(action==='list')return self;
     requireThat(other&&other.fingerprint===body.fingerprint&&target!==pin.uid);

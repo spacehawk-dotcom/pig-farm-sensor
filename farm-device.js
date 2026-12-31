@@ -96,7 +96,7 @@
     const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(data));
     return post({action,nonce,key,label,target,fingerprint,...(action==='permissions'?{apps:extra.apps}:{}),signature:encode(sig)});
   }
-  const catalog={index:'사육현황',onepass:'출하',report:'성적',temp:'온도점검',feed:'사료',feeders:'급이현황',memo:'농장 일지',pigmom:'모돈 관리',breeding:'사양 지침',env:'환경',trace:'이력제 신고',kunok:'근옥 제어',winch:'윈치 제어',facilities:'시설 관리',files:'농장 자료',cctv:'CCTV 시청'};
+  const catalog={index:'사육현황',onepass:'출하',report:'성적',temp:'온도점검',feed:'사료',feeders:'급이현황',memo:'농장 일지',pigmom:'모돈 관리',breeding:'사양 지침',env:'환경',trace:'이력제 신고',kunok:'근옥 제어',winch:'윈치 제어',facilities:'시설 관리',files:'농장 자료',cctv:'CCTV 버튼 (HA 인증)'};
   const watching=manage&&new URLSearchParams(location.search).get('view')==='cctv';
   function grants(add,d,target){
     const details=add('details','','appset');
@@ -110,11 +110,11 @@
       label.append(box,document.createTextNode(name));grid.append(label);boxes.push(box);
     }
     const help=document.createElement('small');
-    help.textContent='새 CCTV 시청 권한은 서버에서 확인합니다. 일반 앱은 선택한 화면만 열 수 있습니다. 근옥·윈치·시설은 기존 HA 인증이 필요합니다.';
+    help.textContent='일반 앱은 선택한 화면만 열 수 있습니다. CCTV는 버튼 표시만 설정합니다. 실제 시청 권한은 HA 계정에서 관리합니다. 근옥·윈치·시설도 HA 인증이 필요합니다.';
     const save=document.createElement('button');save.textContent='권한 저장';
     save.onclick=()=>{
       const apps=boxes.filter(b=>b.checked).map(b=>b.value);
-      if(apps.includes('cctv')&&!d.apps.includes('cctv')&&!confirm(d.label+' 기기에 농장 CCTV 전체 시청을 허용할까요?'))return;
+      if(apps.includes('cctv')&&!d.apps.includes('cctv')&&!confirm(d.label+' 기기에 농장 CCTV 버튼을 표시할까요? 시청하려면 HA 인증이 필요합니다.'))return;
       run('permissions',{...target,apps});
     };
     details.append(summary,grid,help,save);
@@ -157,7 +157,7 @@
   async function run(action='login',extra){
     if(busy)return;
     busy=true;
-    for(const id of ['refresh','enroll','manage','home','details','camera','launcher','allowed','legacy'])el(id).hidden=true;
+    for(const id of ['refresh','enroll','manage','home','details','camera','launcher','allowed'])el(id).hidden=true;
     const message=text=>{el('state').textContent=text;};
     message('기기 상태 확인 중…');
     try{
@@ -168,7 +168,6 @@
         parent.postMessage({type:'farm-device',state:data.status,apps:data.apps},location.origin);return;
       }
       el('phase').hidden=false;
-      el('legacy').hidden=true;
       if(data.status==='new'){
         message('평소 농장 앱을 여는 브라우저가 맞는지 확인한 다음 등록을 요청하세요. 농장주가 승인하면 사용할 수 있습니다.');
         el('enroll').hidden=false;return;
@@ -190,20 +189,21 @@
       const apps=data.apps||[];
       el('launcher').hidden=false;
       el('home').hidden=!apps.includes('index');
+      // Cached registration HTML used a separate HA link.
+      const legacy=el('legacy');
+      if(legacy)el('camera').href=legacy.href;
       if(watching){
         if(!apps.includes('cctv')){
-          message('이 기기는 CCTV 자동 접속 권한이 없습니다. 농장주에게 권한을 요청하세요.');return;
+          message('이 기기에는 CCTV 버튼이 허용되지 않았습니다. 농장주에게 권한을 요청하세요.');return;
         }
-        message('농장 내부망의 CCTV로 연결합니다. Tailscale이 켜져 있어야 합니다.');
-        const {ticket}=await call('watch');
-        if(!/^[a-zA-Z0-9_-]{43}$/.test(ticket))throw Error();
-        location.replace('http://homeassistant.tail27954d.ts.net:8946/#'+ticket);return;
+        // Older bookmarks still point to devices.html?view=cctv.
+        message('HA 인증 화면으로 이동합니다. Tailscale 연결을 확인하세요.');
+        location.replace(el('camera').href);return;
       }
       message(data.owner?'관리 스마트폰입니다. 기기별 앱 권한을 선택하고 저장하세요.':'승인된 기기입니다.');
       el('allowed').hidden=false;
       el('allowed').textContent='선택된 앱 · '+(apps.map(k=>catalog[k]).join(', ')||'없음');
       el('camera').hidden=!apps.includes('cctv');
-      el('legacy').hidden=!apps.includes('cctv');
       if(!manage){
         const page=location.pathname.slice(1).replace(/(\.html|\/)$/,'')||'index';
         if(page!=='admin'&&!apps.includes(page)){location.replace('/devices.html?denied=1');return;}
