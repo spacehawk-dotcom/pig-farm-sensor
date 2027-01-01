@@ -19,6 +19,10 @@ function fixture(stage='grower',id=5) {
     };
     const collection = path => ({
         id:path.split('/').at(-1),
+        async get(options) {
+            assert.equal(options.source,'server');
+            return {docs:[...data.keys()].filter(p=>p.startsWith(path+'/')).map(p=>snapshot(this.doc(p.split('/').at(-1))))};
+        },
         doc(key = 'event' + ++sequence) {
             return {parent:this,id:key,path:path+'/'+key,collection:c=>collection(path+'/'+key+'/'+c)};
         },
@@ -38,10 +42,11 @@ function fixture(stage='grower',id=5) {
             const result = await cb({
                 get:async ref=>{ assert.equal(writes.length,0,'read after write');return snapshot(ref); },
                 set:(ref,value)=>writes.push([ref.path,structuredClone(value)]),
+                delete:ref=>writes.push([ref.path,undefined]),
                 update:(ref,patch)=>{assert.ok(data.has(ref.path));writes.push([ref.path,{...data.get(ref.path),...structuredClone(patch)}]);}
             });
             if (db.fail) throw Error('quota');
-            for (const [key,value] of writes) data.set(key,value);
+            for (const [key,value] of writes) value===undefined ? data.delete(key) : data.set(key,value);
             return result;
         }
     };
@@ -66,6 +71,38 @@ function fixture(stage='grower',id=5) {
     return {service,db,data,ref,original,view,live,reset,entry};
 }
 
+test('전체 리셋만 이동 기록 전 페이지를 삭제하고 원래 ID로 복원한다',async()=>{
+    const {service,data,ref,reset,entry,db}=fixture();
+    const path=ref.path+'/transfer_records/';
+    for(let i=0;i<25;i++) data.set(path+i,{kind:i?'manual':'transfer',count:i+1});
+    const other='weaning/batch_1/transfer_records/0';
+    data.set(other,data.get(path+'0'));
+    const before=structuredClone(data);
+    await reset(0);
+    assert.equal(data.get(path+'0').count,1);
+    db.fail=true;
+    await assert.rejects(reset(),/quota/);
+    assert.equal(data.get(path+'24').count,25);
+    db.fail=false;
+    const id=await reset();
+    assert.equal(entry(id).transfers.length,25);
+    assert.ok(![...data.keys()].some(k=>k.startsWith(path)));
+    assert.deepEqual(data.get(other),before.get(other));
+    data.set(path+'0',{count:42});
+    await assert.rejects(service.restore(ref,id),/이동 기록/);
+    data.delete(path+'0');
+    await service.restore(ref,id);
+    for(let i=0;i<25;i++) assert.deepEqual(data.get(path+i),before.get(path+i));
+});
+test('수기 이동이 추가된 경우 이전 화면에서 초기화하거나 복원할 수 없다',async()=>{
+    const {service,ref,view,reset,live,entry}=fixture();
+    const old=view(), active=view();
+    await service.manualTransfer(ref,active,{count:1});
+    await assert.rejects(reset(null,old),/다른 변경/);
+    const id=await reset(null,active);
+    await service.manualTransfer(ref,view(),{count:2});
+    assert.equal(service.restorable(live(),entry(id)),false);
+});
 for(const [stage,n] of [['weaning',1],['grower',5],['grower',7],['grower',8]]) {
     test(stage+' '+n+' 백업과 초기화 취소, 폐사 이력 원상 복구',async()=>{
         const {service,data,ref,original,live,reset,entry}=fixture(stage,n);

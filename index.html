@@ -12,6 +12,7 @@
         <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
         <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
         <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+        <script src="sow-overview.js?v=1"></script>
         <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
         <!-- SheetJS -->
         <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -198,8 +199,8 @@
         <script src="ventilation.js?v=20261120-grower-age130"></script>
         <script src="ventilation-save-history.js?v=20261218-batch-history"></script>
         <script src="stocking-cohorts.js?v=20261120"></script>
-        <script src="batch-transfers.js?v=20261216-gestation"></script>
-        <script src="batch-history.js?v=20261218-1"></script>
+        <script src="batch-transfers.js?v=reset-moves-1"></script>
+        <script src="batch-history.js?v=reset-moves-1"></script>
         <script src="sow-productivity.js?v=20261229-1"></script>
 </head>
     <body class="farm-home text-slate-900 min-h-screen pb-12">
@@ -624,7 +625,9 @@
     function startVentilationHistorySync() {
         if (ventilationHistoryRef) return;
         try {
-            ventilationHistoryRef = firebase.database().ref('history_logs').limitToLast(4320);
+            ventilationHistoryStatus = 'loading';
+            ventilationHistoryRef = firebase.database().ref('history_logs').orderByKey()
+                .startAt(String(Date.now() - 48 * 3600000)).limitToLast(4320);
             ventilationHistoryRef.on('value', snapshot => {
                 const history = [];
                 ventilationSensorHistory = [];
@@ -638,12 +641,12 @@
                 refreshVentilationDisplays();
             }, error => {
                 console.error('환기 외기 기록 연동 실패:', error);
-                ventilationHistoryStatus = 'error';
+                ventilationHistoryRef = null; ventilationHistoryStatus = 'error';
                 refreshVentilationDisplays();
             });
         } catch (error) {
             console.error('환기 외기 기록 연동 실패:', error);
-            ventilationHistoryStatus = 'error';
+            ventilationHistoryRef = null; ventilationHistoryStatus = 'error';
             refreshVentilationDisplays();
         }
     }
@@ -881,59 +884,160 @@
             };
 
             // --- 2. 기본 UI 제어 함수 ---
-            // Only the recent ten shipment dates are rendered on the dashboard.
-            // Never split a day at the preview boundary or export a limited result.
-            let previewStop, modalVersion = 0;
-            const detailStreams = new Map();
-            function applyShipments(s) {
-                state.shipments = s.docs.map(d => ({ ...d.data(), dbId: d.id })).sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
-                renderRecentShipments();
+            let modalVersion = 0, stopSowOverview;
+            const detailStreams = new Map(), previews = new Map(), batchAccidents = new Map();
+            function applySows(rows, summary) {
+                const sorted = rows.map(data => {
+                    const status = data.currentStatus || '이유';
+                    return {...data, currentStatus: KOR_STATUS_MAP[String(status).toLowerCase().trim()] || status, parity:Number(data.parity) || 0};
+                }).sort((a,b) => String(a.sowNo || '').localeCompare(String(b.sowNo || '')));
+                // Editing and bulk actions can only see complete original documents.
+                state.sowOverview = summary ? sorted : null;
+                if (!summary) state.sowList = sorted;
+                if (sorted.length) stocksReady.add('SOWS');
+                else stocksReady.delete('SOWS');
+                window.updateSowCache();
+                renderExpectedFarrowing(); renderWeeklyNursing(); renderAlertSows(); renderStocks();
             }
+            function applyRecords(kind, s) {
+                if (kind === 'WEANING_RECORDS') {
+                    state.weaningRecords = Object.fromEntries(s.docs.map(d => [d.id,d.data()]));
+                    renderManualWeaning();
+                    return;
+                }
+                if (kind === 'HISTORY') {
+                    state.historyList = s.docs.map(d => ({date:d.id,...d.data()})).sort(byDate);
+                    const history = document.getElementById('replacement-history');
+                    if (history) history.innerHTML = replacementHistoryHtml();
+                    return;
+                }
+                const rows = s.docs.map(d => ({...d.data(), dbId:d.id}));
+                if (kind === 'SOWS') return applySows(rows, false);
+                if (kind === 'SHIPMENTS') {
+                    state.shipments = rows.sort(byDate);
+                    renderRecentShipments();
+                } else if (kind === 'ACCIDENTS') {
+                    state.accidents = rows.sort(byDate);
+                    renderDailyAccidents();
+                }
+            }
+            const byDate = (a,b) => String(b.date || '').localeCompare(String(a.date || ''));
             function fullRecords(kind) {
                 if (detailStreams.has(kind)) return detailStreams.get(kind);
                 const promise = new Promise((resolve,reject) => {
                     const fail = err => {
                         detailStreams.delete(kind);
+                        if (kind === 'SOWS') stocksReady.delete('SOWS');
                         reject(err);
                         console.warn('기록 동기화 중단', err.code);
                     };
                     db.collection(COLS[kind]).onSnapshot({includeMetadataChanges:true}, s => {
                         if (s.metadata.fromCache) return;
-                        if (kind === 'SHIPMENTS') {
-                            if (previewStop) { previewStop(); previewStop = null; }
-                            applyShipments(s);
-                        } else {
-                            state.historyList = s.docs.map(d => ({date:d.id,...d.data()})).sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
-                            const history = document.getElementById('replacement-history');
-                            if (history) history.innerHTML = replacementHistoryHtml();
+                        if (kind === 'SOWS') stopSowOverview?.();
+                        if (kind === 'ACCIDENTS') {
+                            for (const stream of batchAccidents.values()) { stream.stop(); stream.finish(); }
+                            batchAccidents.clear();
                         }
+                        previews.get(kind)?.();
+                        previews.delete(kind);
+                        applyRecords(kind, s);
                         resolve();
                     }, fail);
                 });
                 detailStreams.set(kind, promise);
                 return promise;
             }
-            function watchRecentShipments() {
-                const size = 80;
-                const expand = () => fullRecords('SHIPMENTS').catch(() => utils.showToast('출하 내역을 확인하지 못했습니다.'));
-                previewStop = db.collection(COLS.SHIPMENTS).orderBy('date','desc').limit(size)
-                    .onSnapshot({includeMetadataChanges:true}, s => {
-                        if (!previewStop || s.metadata.fromCache) return;
+            async function requireRecords(...kinds) {
+                if (isLocalEnv) return true;
+                try { await Promise.all(kinds.map(fullRecords)); return true; }
+                catch { utils.showToast('전체 기록을 불러오지 못했습니다. 다시 시도하세요.'); return false; }
+            }
+            function since(days, months = 0) {
+                const d = new Date(utils.getTodayStr() + 'T00:00:00Z');
+                if (months) {
+                    const day = d.getUTCDate();
+                    d.setUTCMonth(d.getUTCMonth() - months + 1, 0);
+                    d.setUTCDate(Math.min(day,d.getUTCDate()));
+                }
+                d.setUTCDate(d.getUTCDate() - days);
+                return d.toISOString().slice(0,10);
+            }
+            // Only open a preview when its collapsed section becomes visible.
+            // A full page ending on date ten may still be missing rows for that date.
+            function previewRecords(kind, size = 20, useMonth = true) {
+                if (isLocalEnv || detailStreams.has(kind) || previews.has(kind)) return;
+                const collection = db.collection(COLS[kind]);
+                const manual = kind === 'WEANING_RECORDS';
+                const month = kind === 'ACCIDENTS' && useMonth;
+                const query = manual ? collection.where(firebase.firestore.FieldPath.documentId(), '>=', since(0,3))
+                    : month ? collection.where('date','>=',since(29))
+                    : collection.orderBy('date','desc').limit(size);
+                const stop = query.onSnapshot({includeMetadataChanges:true}, s => {
+                    if (s.metadata.fromCache || previews.get(kind) !== stop) return;
+                    if (!manual) {
                         const dates = new Set(s.docs.map(d => d.data().date).filter(Boolean));
-                        if (s.size === size && dates.size <= 10) {
-                            expand();
+                        if (month ? dates.size < 10 : s.size === size && dates.size <= 10) {
+                            stop(); previews.delete(kind);
+                            previewRecords(kind, month ? Math.max(20,s.size + 10) : size * 2, false);
                             return;
                         }
-                        applyShipments(s);
-                    }, err => {
-                        if (err.code === 'failed-precondition') expand();
-                        else utils.showToast('출하 내역을 확인하지 못했습니다.');
+                    }
+                    applyRecords(kind, s);
+                }, () => {
+                    previews.delete(kind);
+                    requireRecords(kind);
+                });
+                previews.set(kind, stop);
+            }
+            window.showAllWeaning = () => requireRecords('WEANING_RECORDS');
+
+            async function readBatchAccidents(target) {
+                if (detailStreams.has('ACCIDENTS')) return fullRecords('ACCIDENTS');
+                // A pen and its batch use the same records, including older active rows.
+                const id = Number(target.batchId);
+                if (!batchAccidents.has(id)) {
+                    const stream = {};
+                    stream.ready = new Promise((resolve,reject) => {
+                        stream.finish = resolve;
+                        stream.stop = db.collection(COLS.ACCIDENTS).where('batchId','in',[id,String(id)])
+                            .onSnapshot({includeMetadataChanges:true}, s => {
+                                if (s.metadata.fromCache) return;
+                                stream.rows = s.docs.map(d => ({...d.data(),dbId:d.id}));
+                                resolve();
+                            }, err => { batchAccidents.delete(id); reject(err); });
                     });
+                    batchAccidents.set(id,stream);
+                }
+                const stream = batchAccidents.get(id);
+                await stream.ready;
+                if (batchAccidents.has(id)) target.accidents = stream.rows;
+            }
+
+            async function readStockingRecords(target) {
+                const dates = new Set();
+                if (target) dates.add(target);
+                else for (const b of [...state.wBatches, ...state.gBatches.filter(b => b.id !== 8)]) {
+                    if (b.status === 'empty' || b.pigs === 0) continue;
+                    b.penDetails.forEach((n,i) => {
+                        if (!(Number(n)>0)) return;
+                        const d = utils.parseDate(b.penDates?.[i] || b.weaningDate || b.date);
+                        if (d && Number.isFinite(d.getTime())) dates.add([d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'));
+                    });
+                }
+                await Promise.all([...dates].map(async date => {
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw Error('이유날짜를 확인하세요.');
+                    const doc = await db.collection(COLS.STOCKING_RECORDS).doc(date).get({source:'server'});
+                    state.stockingRecords[date] = doc.data();
+                }));
             }
             function modalRecords(type, target) {
                 if (isLocalEnv) return;
+                if (['sow_list','sow_detail','expected_week','nursing_week','parity_distribution'].includes(type)) return fullRecords('SOWS');
+                if (type === 'age_distribution' || type === 'stocking_initial') return readStockingRecords(type === 'stocking_initial' ? target : null);
+                if (type === 'accident_monthly_summary') return fullRecords('ACCIDENTS');
+                if (type === 'pen_detail' || type === 'batch_settings') return readBatchAccidents(target);
                 if (type === 'daily_history' || type === 'replacement_stock') return fullRecords('HISTORY');
-                if (type === 'shipment_history' || type === 'shipment_log_export') return fullRecords('SHIPMENTS');
+                if (type === 'shipment_log_export') return fullRecords('SHIPMENTS');
                 if (type === 'shipment_detail_confirmed' || type === 'shipment_detail_pending') {
                     if (!/^\d{4}-\d{2}-\d{2}$/.test(target)) throw Error('출하 날짜를 확인하세요.');
                     return db.collection(COLS.SHIPMENT_SUMMARIES).doc(target).get({source:'server'}).then(s => {
@@ -977,12 +1081,14 @@
                             batchName(target.stage, target.batchId), target.justReset, msg => utils.showToast(msg));
                     }
                     if (type === 'batch_settings') {
+                        if (!isLocalEnv && document.getElementById('batch-temp-period')) startVentilationHistorySync();
                         refreshBatchVentilation();
                         const transferBatch = (target.stage === 'weaning' ? state.wBatches : state.gBatches).find(item => String(item.id) === String(target.batchId));
                         if (transferBatch) {
                             if (!transferBatch.localTransferRecords) transferBatch.localTransferRecords = [];
                             const collection = target.stage === 'weaning' ? COLS.WEANING : COLS.GROWER;
-                            window.BatchTransfers.mount(document.getElementById('batch-transfer-history'), isLocalEnv ? null : db.doc(`${collection}/batch_${target.batchId}`), target, transferBatch.localTransferRecords, utils.getTodayStr());
+                            window.BatchTransfers.mount(document.getElementById('batch-transfer-history'), isLocalEnv ? null : db.doc(`${collection}/batch_${target.batchId}`), target, transferBatch.localTransferRecords, utils.getTodayStr(),
+                                (ref, record) => batchHistory.manualTransfer(ref, transferBatch, record));
                         }
                         const historyNode = document.getElementById('ventilation-save-history');
                         if (historyNode) {
@@ -1010,12 +1116,17 @@
             window.toggleBatchSection = key => {
                 document.getElementById(key + '-list').classList.toggle('hidden');
                 syncBatchSectionToggle(key);
+                if (key === 'daily-accident' && !document.getElementById(key+'-list').classList.contains('hidden')) previewRecords('ACCIDENTS');
             };
 
             window.toggleSection = (id) => {
                 const container = document.getElementById(id), chevron = document.getElementById(id.replace('-container', '-chevron'));
                 if (container) {
                     container.classList.toggle('hidden');
+                    if (!container.classList.contains('hidden')) {
+                        if (id === 'manual-weaning-container') previewRecords('WEANING_RECORDS');
+                        if (id === 'recent-shipment-container') previewRecords('SHIPMENTS');
+                    }
                     document.querySelector(`button[aria-controls="${id}"]`)?.setAttribute('aria-expanded', String(!container.classList.contains('hidden')));
                     if (chevron) { chevron.style.transform = container.classList.contains('hidden') ? 'rotate(0deg)' : 'rotate(180deg)'; }
                 }
@@ -1029,7 +1140,7 @@
             window.updateSowCache = () => {
                 const cache = { returnCount: 0, awaitingCount: 0, nursingCount: 0, nursingSows: 0, sowCount: 0, sowPregnantCount: 0, sowWeaningCount: 0, replacementCount: 0, expectedFarrowingMap: {}, weeklyNursingMap: {} };
                 const isSow = s => s.parity >= 1 || (s.parity === 0 && s.currentStatus === '임신');
-                state.sowList.forEach(s => {
+                (state.sowOverview || state.sowList).forEach(s => {
                     const status = s.currentStatus || '이유', matingDate = s.matingDate, parity = Number(s.parity) || 0;
                     if (status === '재발') cache.returnCount++;
                     if ((status === '이유' || !s.currentStatus) && !matingDate) cache.awaitingCount++;
@@ -1090,27 +1201,35 @@
                     auth.onAuthStateChanged(async user => {
                         if (user) {
                             try { window.FarmPumpStatus.start(firebase.database()); } catch (e) { console.warn('시설 상태 연결 실패'); }
-                            try { await initializeDataIfNeeded(); setupDataSync(); } catch (e) { if (e.code === 'permission-denied' || e.code?.startsWith('auth/')) return showAccessError(); isLocalEnv = true; renderAll(); }
+                            try { setupDataSync(); } catch (e) { if (e.code === 'permission-denied' || e.code?.startsWith('auth/')) return showAccessError(); isLocalEnv = true; renderAll(); }
                         }
                         else { try { await auth.signInAnonymously(); } catch (e) { if (e.code === 'permission-denied' || e.code?.startsWith('auth/')) return showAccessError(); isLocalEnv = true; renderAll(); } }
                     });
                 } catch (err) { isLocalEnv = true; renderAll(); }
             }
 
-            async function initializeDataIfNeeded() {
-                // A missing cache entry must never enqueue a blind overwrite on reconnect.
-                const initMissing = async (ref, initial) => {
-                    if ((await ref.get()).exists) return;
+            // The first server snapshot doubles as the existence check. Only
+            // missing documents need a second, transactional read.
+            const initializing = new Set();
+            async function initMissing(ref, initial) {
+                if (initializing.has(ref.path)) return;
+                initializing.add(ref.path);
+                try {
                     await db.runTransaction(async tx => {
                         if (!(await tx.get(ref)).exists) tx.set(ref, initial);
                     });
-                };
-                const refs = [initMissing(db.doc(`${COLS.STOCKS}/current`), state.stocks)];
-                for (const [stage, count] of [['weaning',5], ['grower',8]]) {
-                    for (let i = 1; i <= count; i++)
-                        refs.push(initMissing(batchDoc(stage, i), getEmptyBatch(i, stage === 'grower')));
+                } catch (e) {
+                    if (e.code === 'permission-denied') showAccessError();
+                    else utils.showToast('초기 자료를 확인하지 못했습니다. 새로고침해 주세요.');
+                } finally { initializing.delete(ref.path); }
+            }
+            function ensureBatches(snapshot, stage, size) {
+                if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return false;
+                const ids = new Set(snapshot.docs.map(d => d.id));
+                for (let id=1; id<=size; id++) {
+                    if (!ids.has('batch_'+id)) initMissing(batchDoc(stage,id),getEmptyBatch(id,stage==='grower'));
                 }
-                await Promise.all(refs);
+                return ids.size === size && snapshot.docs.every(d => /^batch_[1-9]$/.test(d.id) && Number(d.id.slice(6)) <= size);
             }
 
             const stocksReady = new Set();
@@ -1118,34 +1237,33 @@
                 if (complete && !snapshot.metadata.fromCache) stocksReady.add(key);
                 else stocksReady.delete(key);
             }
+            let syncStarted = false;
             function setupDataSync() {
+                if (syncStarted) return;
+                syncStarted = true;
+                const initialStocks = {...state.stocks};
                 window.BatchLiveTemperature.start(firebase.database());
-                startVentilationHistorySync();
                 setInterval(refreshVentilationDisplays, 60000);
                 const errLog = e => { if (e.code === 'permission-denied') showAccessError(); };
                 db.doc(`${COLS.STOCKS}/current`).onSnapshot({includeMetadataChanges:true}, s => {
                     trackStockSource('stocks', s, s.exists);
                     if (s.exists) { state.stocks = s.data(); renderStocks(); }
+                    else if (!s.metadata.fromCache && !s.metadata.hasPendingWrites) initMissing(s.ref, initialStocks);
                 }, errLog);
                 db.collection(COLS.WEANING).onSnapshot({includeMetadataChanges:true}, s => {
-                    trackStockSource('WEANING', s, s.size === 5);
+                    trackStockSource('WEANING', s, ensureBatches(s, 'weaning', 5));
                     state.wBatches = s.docs.map(d => readBatch(d, 'weaning')).sort((a, b) => a.id - b.id);
                     renderWeaning(); renderStocks(); refreshBatchVentilation('weaning');
                 }, errLog);
                 db.collection(COLS.GROWER).onSnapshot({includeMetadataChanges:true}, s => {
-                    trackStockSource('GROWER', s, s.size === 8);
+                    trackStockSource('GROWER', s, ensureBatches(s, 'grower', 8));
                     state.gBatches = s.docs.map(d => readBatch(d, 'grower')).sort((a, b) => a.id - b.id);
                     checkScheduledShipments(); renderGrower(); renderRecentShipments(); renderStocks(); refreshBatchVentilation('grower');
                 }, errLog);
-                db.collection(COLS.SOWS).onSnapshot({includeMetadataChanges:true}, s => {
-                    trackStockSource('SOWS', s, !s.empty);
-                    state.sowList = s.docs.map(d => { const data = d.data(); let st = data.currentStatus || '이유'; data.currentStatus = KOR_STATUS_MAP[String(st).toLowerCase().trim()] || st; data.parity = Number(data.parity) || 0; return { ...data, dbId: d.id }; }).sort((a, b) => String(a.sowNo || '').localeCompare(String(b.sowNo || '')));
-                    window.updateSowCache(); renderExpectedFarrowing(); renderWeeklyNursing(); renderAlertSows(); renderStocks();
-                }, errLog);
-                if (!detailStreams.has('SHIPMENTS')) watchRecentShipments();
-                db.collection(COLS.ACCIDENTS).onSnapshot(s => { state.accidents = s.docs.map(d => ({ ...d.data(), dbId: d.id })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))); renderDailyAccidents(); }, errLog);
-                db.collection(COLS.WEANING_RECORDS).onSnapshot(s => { const records = {}; s.docs.forEach(d => records[d.id] = d.data()); state.weaningRecords = records; renderManualWeaning(); }, errLog);
-                db.collection(COLS.STOCKING_RECORDS).onSnapshot(s => { const records = {}; s.docs.forEach(d => records[d.id] = d.data()); state.stockingRecords = records; }, errLog);
+                if (!detailStreams.has('SOWS')) {
+                    const originalSows = () => fullRecords('SOWS').catch(errLog);
+                    stopSowOverview = SowOverview.watch(db.collection(COLS.SOWS), rows => applySows(rows,true), originalSows);
+                }
             }
 
             // 첫 수기 저장 전까지만 기존 모돈 목록의 집계를 사용한다. 0두도 유효한 입력이다.
@@ -1167,7 +1285,7 @@
                               gilt_batch = state.gBatches.find(b => b.id === 8)?.pigs || 0, sow = state.sowCache.sowCount;
                         const current = db.doc(`${COLS.STOCKS}/current`);
                         // 다른 화면에서 두수를 저장하는 동안 일일 집계가 이전 값을 덮어쓰지 않도록 한다.
-                        await db.runTransaction(async tx => {
+                        const verifySows = await db.runTransaction(async tx => {
                             const saved = (await tx.get(current)).data() || {};
                             // Read the affected group again only when its total would change.
                             const verifyTotal = async (stage, size, expected) => {
@@ -1182,6 +1300,9 @@
                                 boar: Number(saved.boar ?? state.stocks.boar) || 0, nursingPiglets,
                                 sow_pregnant: state.sowCache.sowPregnantCount, sow_nursing: nursingSows,
                                 sow_weaning: state.sowCache.sowWeaningCount, sow_return: state.sowCache.returnCount };
+                            // A summary may display counts but must not change sow inventory by itself.
+                            if (state.sowOverview && ['sow','replacement','sow_pregnant','sow_nursing','sow_weaning','sow_return']
+                                .some(key => saved[key] !== totals[key])) return true;
                             if (Object.keys(totals).every(key => saved[key] === totals[key])) {
                                 const day = await tx.get(db.doc(COLS.HISTORY + '/' + todayStr));
                                 if (day.data()?.stocks?.sow !== undefined) return;
@@ -1189,6 +1310,7 @@
                             tx.set(current, totals, { merge: true });
                             tx.set(db.doc(`${COLS.HISTORY}/${todayStr}`), { stocks: { ...saved, ...totals }, updatedAt: new Date().toISOString() }, { merge: true });
                         });
+                        if (verifySows) await requireRecords('SOWS');
                     } catch (e) {
                         console.error("히스토리 저장 실패:", e);
                     }
@@ -1333,6 +1455,15 @@
                             </div>
                         </div>`;
                     }).join('');
+                }
+                if (!isLocalEnv && !detailStreams.has('WEANING_RECORDS')) {
+                    if (!sortedRecords.length) container.textContent = '최근 3개월 기록이 없습니다.';
+                    const more = document.createElement('button');
+                    more.type = 'button';
+                    more.className = 'shrink-0 px-4 py-3 text-xs font-bold rounded-xl bg-white text-blue-700';
+                    more.textContent = '이전 기록 더 보기';
+                    more.onclick = window.showAllWeaning;
+                    container.append(more);
                 }
                 if (typeof lucide !== 'undefined') lucide.createIcons();
             }
@@ -1755,7 +1886,7 @@
                         window.updateSowCache();
                         renderWeeklyNursing();
                     }
-                    else await db.collection(COLS.SOWS).doc(dbId).update({ history });
+                    else await SowOverview.update(db.collection(COLS.SOWS).doc(dbId), { history });
                     utils.showToast(`${sow.sowNo}번 기록 임시 저장 완료!`);
                 } catch (e) { utils.showToast("저장 실패: " + e.message); }
             };
@@ -1791,7 +1922,7 @@
                         else window.closeModal();
                         renderAll();
                     } else {
-                        await db.collection(COLS.SOWS).doc(dbId).update(dataToUpdate);
+                        await SowOverview.update(db.collection(COLS.SOWS).doc(dbId), dataToUpdate);
                         utils.showToast(`${sow.sowNo}번 분만 완료`);
                         await saveDailyHistory();
                         setTimeout(() => {
@@ -1836,7 +1967,7 @@
                         }
                         const nextParity = currentParity + 1, dataToUpdate = { parity: nextParity, matingDate: '', currentStatus: '이유', history: history };
                         if (isLocalEnv) state.sowList[sowIdx] = { ...sow, ...dataToUpdate };
-                        else promises.push(db.collection(COLS.SOWS).doc(dbId).update(dataToUpdate));
+                        else promises.push(SowOverview.update(db.collection(COLS.SOWS).doc(dbId), dataToUpdate));
                     });
                     if (!isLocalEnv) await Promise.all(promises);
                     utils.showToast(`${checkedCheckboxes.length}두 완료! 산차 1 증가 및 이유 목록 이동`);
@@ -1868,7 +1999,7 @@
                 updatePayload.history = history;
                 try {
                     if (isLocalEnv) { state.sowList[sowIdx] = { ...sow, ...updatePayload }; renderAll(); }
-                    else await db.collection(COLS.SOWS).doc(dbId).update(updatePayload);
+                    else await SowOverview.update(db.collection(COLS.SOWS).doc(dbId), updatePayload);
                     utils.showToast(`${sow.sowNo}번 모돈 종부 등록 완료!`);
                     window.openModal('sow_list', originalStatus);
                 } catch (e) { utils.showToast("실패: " + e.message); }
@@ -2339,7 +2470,7 @@
                     if (!b) return { title: '오류', html: '<p>데이터를 찾을 수 없습니다.</p>', hideSave: true };
                     const count = b.penDetails[t.penIndex], pDate = count > 0 ? ((b.penDates && b.penDates[t.penIndex]) || b.weaningDate || b.date || utils.getTodayStr()) : utils.getTodayStr(), isGrower = t.stage === 'grower', isResidual = b.penIsResidual ? b.penIsResidual[t.penIndex] : false;
                     const isGilt = isGrower && b.id === 8;
-                    const relevantAccidents = state.accidents.filter(a => a.stage === t.stage && String(a.batchId) === String(t.batchId) && a.penIndex === t.penIndex && !a.archived).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+                    const relevantAccidents = (t.accidents || state.accidents).filter(a => a.stage === t.stage && String(a.batchId) === String(t.batchId) && a.penIndex === t.penIndex && !a.archived).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
                     let accHistoryHtml = '<p class="text-[9px] text-amber-500 mt-2 text-center w-full">기록된 폐사/환돈 내역 없음</p>';
                     if (relevantAccidents.length > 0) {
@@ -2414,7 +2545,7 @@
                     const b = (t.stage === 'weaning' ? state.wBatches : state.gBatches).find(x => String(x.id) === String(t.batchId));
                     if (!b) return { title: '오류', html: '<p>데이터를 찾을 수 없습니다.</p>', hideSave: true };
 
-                    const batchAccidents = state.accidents.filter(a => a.stage === t.stage && String(a.batchId) === String(t.batchId) && !a.archived).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+                    const batchAccidents = (t.accidents || state.accidents).filter(a => a.stage === t.stage && String(a.batchId) === String(t.batchId) && !a.archived).sort((a, b) => String(b.date).localeCompare(String(a.date)));
                     let accHtml = '';
                     if (batchAccidents.length === 0) {
                         accHtml = '<p class="text-[10px] font-bold text-slate-400 text-center py-4 bg-slate-50 border border-slate-100 rounded-xl">기록된 폐사/도태 내역이 없습니다.</p>';
@@ -2510,7 +2641,7 @@
                             <div class="pt-4 border-t border-slate-100">
                                 <div id="batch-reset-btn-container" class="flex justify-center"><button onclick="window.toggleBatchResetConfirm()" class="flex items-center gap-2 text-rose-400 hover:text-rose-600 font-bold text-xs py-2 px-4 transition-colors"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> 배치 기록 전체 리셋하기</button></div>
                                 <div id="batch-reset-confirm-container" class="hidden flex flex-col gap-2 items-center">
-                                    <p class="text-xs font-bold text-rose-600 text-center leading-5">${batchName(t.stage,t.batchId)} · ${b.pigs}두를 자동 백업 후 초기화할까요?<br>모든 칸과 입식일, 메모, 출하 예정이 비워지고 폐사·도태 기록은 숨겨집니다. 이후 변경 전까지 복원할 수 있습니다.</p>
+                                    <p class="text-xs font-bold text-rose-600 text-center leading-5">${batchName(t.stage,t.batchId)} · ${b.pigs}두를 자동 백업 후 초기화할까요?<br>이 배치의 돼지 이동 기록이 삭제되고 모든 칸과 입식일, 메모, 출하 예정이 비워집니다. 폐사·도태 기록은 숨겨집니다. 이후 변경 전까지 복원할 수 있습니다.</p>
                                     <div class="flex gap-2 w-full mt-1"><button onclick="window.toggleBatchResetConfirm()" class="flex-1 py-3 bg-slate-100 text-slate-500 rounded-xl font-bold text-xs">취소</button><button onclick="window.resetBatch('${t.stage}', ${t.batchId})" class="flex-1 py-3 bg-rose-500 text-white rounded-xl font-bold text-xs">리셋 확인</button></div>
                                 </div>
                             </div>
@@ -2880,8 +3011,8 @@
                             if (idx !== -1) state.sowList[idx] = { ...state.sowList[idx], ...data };
                         }
                     } else {
-                        if (id === 'new') await db.collection(COLS.SOWS).add(data);
-                        else await db.doc(`${COLS.SOWS}/${id}`).update(data);
+                        if (id === 'new') await SowOverview.add(db.collection(COLS.SOWS), data);
+                        else await SowOverview.update(db.doc(`${COLS.SOWS}/${id}`), data);
                     }
                 },
                 weaning_record: async () => {
@@ -2929,7 +3060,7 @@
                             const idx = state.sowList.findIndex(x => x.dbId === dbId);
                             if (idx !== -1) state.sowList[idx] = { ...state.sowList[idx], ...dataToUpdate };
                         } else {
-                            updatePromises.push(db.collection(COLS.SOWS).doc(dbId).update(dataToUpdate));
+                            updatePromises.push(SowOverview.update(db.collection(COLS.SOWS).doc(dbId), dataToUpdate));
                         }
                     });
                     if (!isLocalEnv) await Promise.all(updatePromises);
@@ -3130,7 +3261,8 @@
                 } catch (e) { utils.showToast("삭제 실패: " + e.message); }
             };
 
-            window.exportWeaningToExcel = () => {
+            window.exportWeaningToExcel = async () => {
+                if (!await requireRecords('WEANING_RECORDS')) return;
                 const sortedRecords = Object.entries(state.weaningRecords).filter(([date,data]) => Boolean(data)).map(([date,data]) => ({ date, ...data })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
                 if (sortedRecords.length === 0) { utils.showToast("다운로드할 데이터가 없습니다."); return; }
                 const excelData = sortedRecords.map(st => ({
@@ -3140,7 +3272,8 @@
                 utils.showToast("이유 성적 엑셀이 생성되었습니다.");
             };
 
-            window.exportExpectedFarrowToExcel = () => {
+            window.exportExpectedFarrowToExcel = async () => {
+                if (!await requireRecords('SOWS')) return;
                 const map = state.sowCache.expectedFarrowingMap; const rows = [];
                 Object.keys(map).sort().forEach(wk => {
                     const weekTitle = utils.getWeekOfMonth(wk).replace(/<[^>]*>/g, '');
@@ -3163,7 +3296,8 @@
                 utils.showToast("출하 리포트 추출 완료!");
             };
 
-            window.exportToExcel = () => {
+            window.exportToExcel = async () => {
+                if (!await requireRecords('SOWS','ACCIDENTS','SHIPMENTS')) return;
                 const start = document.getElementById('excel-start')?.value, end = document.getElementById('excel-end')?.value;
                 if (!start || !end) { utils.showToast("검색 및 출력 대상 일자를 입력하세요."); return; }
                 const wb = XLSX.utils.book_new();
@@ -3219,7 +3353,7 @@
                     if (isLocalEnv) {
                         const idx = state.sowList.findIndex(s => s.dbId === dbId);
                         if (idx !== -1) state.sowList.splice(idx, 1);
-                    } else await db.doc(`${COLS.SOWS}/${dbId}`).delete();
+                    } else await SowOverview.remove(db.doc(`${COLS.SOWS}/${dbId}`));
                     utils.showToast("모돈 삭제 완료"); window.closeModal(); if (isLocalEnv) renderAll();
                 } catch (e) { utils.showToast("삭제 실패: " + e.message); }
             };

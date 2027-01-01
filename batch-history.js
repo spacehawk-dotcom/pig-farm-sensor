@@ -53,6 +53,7 @@
                 record.oldValues = Object.fromEntries(keys.map(k => [k, before[k] ?? null]));
                 record.newValues = Object.fromEntries(keys.map(k => [k, patch[k]]));
             }
+            if (kind === 'reset') record.transfers = options.transfers || [];
             tx.set(entry, record);
             if (replacing) tx.set(snap.ref, after);
             else tx.update(snap.ref, {...patch, batchChangeId: entry.id});
@@ -67,6 +68,19 @@
             });
         }
 
+        // Manual records, like stock transfers, must invalidate a concurrent reset.
+        async function manualTransfer(ref, view, record) {
+            const dest = ref.collection('transfer_records').doc();
+            const next = await db.runTransaction(async tx => {
+                const snap = await tx.get(ref);
+                const before = check(snap, view);
+                tx.set(dest, record);
+                tx.update(ref, {transferRevision:dest.id});
+                return {...before, transferRevision:dest.id};
+            });
+            originals.set(view, {path:ref.path, data:next});
+        }
+
         async function reset(ref, view, stage, batchId, empty, pen) {
             if (!originals.has(view) || ref.id !== 'batch_' + batchId || ref.parent.id !== stage ||
                 Number(view.id) !== Number(batchId)) throw Error(conflict);
@@ -75,7 +89,10 @@
                 throw Error('칸 번호를 확인하세요.');
             // Web transactions can only read individual documents. Re-read all matched
             // rows inside the transaction. New accidents also change the parent revision.
-            const candidates = await accidents.where('batchId', 'in', [Number(batchId), String(batchId)]).get({source:'server'});
+            const [candidates, moves] = await Promise.all([
+                accidents.where('batchId', 'in', [Number(batchId), String(batchId)]).get({source:'server'}),
+                single ? {docs:[]} : ref.collection('transfer_records').get({source:'server'})
+            ]);
             const matches = a => a && !a.archived && a.stage === stage && Number(a.batchId) === Number(batchId)
                 && (!single || Number(a.penIndex) === pen);
             const rows = candidates.docs.filter(d => matches(d.data()));
@@ -93,17 +110,23 @@
                     after.pens = after.penDetails.filter(n => n > 0).length;
                     after.status = after.pigs ? 'active' : 'empty';
                 }
-                if (!rows.length && !before.pigs && before.batchChangeId && !single &&
+                if (!moves.docs.length && !rows.length && !before.pigs && before.batchChangeId && !single &&
                     equal({...empty, batchChangeId:before.batchChangeId}, before))
                     throw Error('이미 초기화된 배치입니다. 변경 이력에서 복원할 수 있습니다.');
-                if (!rows.length && equal(before, after)) throw Error('초기화할 기록이 없습니다.');
+                if (!moves.docs.length && !rows.length && equal(before, after)) throw Error('초기화할 기록이 없습니다.');
+                const transferDocs = await Promise.all(moves.docs.map(d => tx.get(d.ref)));
+                const transfers = transferDocs.map(d => {
+                    if (!d.exists) throw Error(conflict);
+                    return {id:d.id, data:d.data()};
+                });
                 const snaps = await Promise.all(rows.map(d => tx.get(d.ref)));
                 const related = snaps.map(d => {
                     if (!matches(d.data())) throw Error(conflict);
                     return {id:d.id, data:d.data()};
                 });
                 const id = write(tx, snap, after, single ? (pen + 1) + '칸 초기화' : '배치 초기화',
-                    {kind: single ? 'penReset' : 'reset', related});
+                    {kind: single ? 'penReset' : 'reset', related, transfers});
+                for (const d of transferDocs) tx.delete(d.ref);
                 for (const d of snaps) tx.update(d.ref, {archived:true, archivedByReset:id});
                 return id;
             });
@@ -126,12 +149,20 @@
                     if (!equal(row.data(), {...related[i].data, archived:true, archivedByReset:id}))
                         throw Error('폐사·도태 기록이 바뀌어 복원하지 않았습니다.');
                 });
+                const transfers = record.kind === 'reset' ? record.transfers || [] : [];
+                const destinations = transfers.map(r => {
+                    if (!r.id || r.id.includes('/')) throw Error(conflict);
+                    return ref.collection('transfer_records').doc(r.id);
+                });
+                const existing = await Promise.all(destinations.map(dest => tx.get(dest)));
+                if (existing.some(d => d.exists)) throw Error('돼지 이동 기록이 바뀌어 복원하지 않았습니다.');
                 const revision = write(tx, snap, record.before, record.label + ' 취소 · 복원', {kind:'restore', source:id});
+                destinations.forEach((dest, i) => tx.set(dest, transfers[i].data));
                 rows.forEach((row, i) => tx.set(row.ref, related[i].data));
                 tx.update(backup, {restoredBy:revision});
             });
         }
-        return {write, check, remember, edit, reset, restorable, restore};
+        return {write, check, remember, edit, manualTransfer, reset, restorable, restore};
     }
 
     const escape = value => String(value ?? '').replace(/[&<>"']/g,
@@ -145,6 +176,7 @@
             `<p class="break-words">${k === 'memo' ? '메모' : '입식일'} · ${escape(entry.oldValues[k] || '—')} → ${escape(entry.newValues[k] || '—')}</p>`).join('');
         const preview = resetKind(kind) ? `
             <p>초기화 전 · ${escape(before.pens)}칸 · 폐사/도태 ${entry.related.length}건 · 출하 예정 ${before.pendingShipments?.length || 0}건</p>
+            ${entry.transfers ? '<p>돼지 이동 기록 ' + entry.transfers.length + '건</p>' : ''}
             ${before.growerInDate ? '<p>입식일 ' + escape(before.growerInDate) + '</p>' : ''}
             ${before.memo ? '<p class="break-words">메모 · ' + escape(before.memo) + '</p>' : ''}
             <p>칸별 두수 · ${escape(before.penDetails.join(' / '))}</p>` : '';

@@ -55,7 +55,7 @@
             return `<tr class="border-t border-slate-100"><td class="p-2 whitespace-nowrap">${escape(r.date)}</td><td class="p-2">${{in:'입',out:'출',internal:'내부'}[direction] || '-'}</td><td class="p-2 whitespace-nowrap">${r.age === null || r.age === undefined ? '미상' : escape(r.age) + '일'}</td><td class="p-2 font-bold whitespace-nowrap">${escape(r.count)}두</td><td class="p-2 text-slate-500">${escape(detail)}</td></tr>`;
         }).join('');
     }
-    async function mount(host, ref, target, localRecords, today) {
+    async function mount(host, ref, target, localRecords, today, saveManual) {
         if (!host) return;
         host.innerHTML = `<h4 class="text-sm font-black text-slate-800 mb-2">돼지 이동 기록</h4><p class="text-[10px] text-slate-500 mb-3">칸 이동 시 양쪽 배치에 자동 기록됩니다. 일령은 이동 당시 기준입니다.</p><details class="mb-3"><summary class="text-xs font-bold text-blue-600 cursor-pointer">과거 이동 기록 직접 추가</summary><div class="grid grid-cols-2 gap-2 mt-2 text-xs"><label>이동 날짜<input data-field="date" type="date" value="${today}" max="${today}" class="w-full border rounded p-2"></label><label>구분<select data-field="direction" class="w-full border rounded p-2"><option value="in">들어옴</option><option value="out">나감</option><option value="internal">배치 내 이동</option></select></label><label>이동 당시 일령<input data-field="age" type="number" min="0" step="1" class="w-full border rounded p-2"></label><label>이동 두수<input data-field="count" type="number" min="1" step="1" class="w-full border rounded p-2"></label></div><p class="text-[10px] text-slate-500 mt-2">직접 추가는 기록만 저장하며 현재 두수는 바꾸지 않습니다.</p><button type="button" data-add class="mt-2 bg-indigo-600 text-white text-xs font-bold rounded-lg px-3 py-2">이동 기록 저장</button></details><p data-status role="status" class="text-xs text-slate-500 mb-2"></p><div class="overflow-x-auto max-h-64"><table class="w-full text-xs text-center"><thead class="bg-slate-100"><tr><th class="p-2">이동 날짜</th><th class="p-2">구분</th><th class="p-2">일령</th><th class="p-2">두수</th><th class="p-2">이동 경로</th></tr></thead><tbody></tbody></table></div><button type="button" data-more class="w-full text-xs text-blue-600 font-bold py-2 hidden">이전 기록 더 보기</button>`;
         const status = host.querySelector('[data-status]'), body = host.querySelector('tbody'), more = host.querySelector('[data-more]'), add = host.querySelector('[data-add]');
@@ -88,7 +88,7 @@
             add.disabled = true;
             try {
                 const record = {kind:'manual', date, age, count, direction, createdAt: new Date().toISOString()};
-                if (ref) await ref.collection('transfer_records').doc().set(record);
+                if (ref) await saveManual(ref, record);
                 else localRecords.push(record);
                 host.querySelector('[data-field="count"]').value = '';
                 await load(true);

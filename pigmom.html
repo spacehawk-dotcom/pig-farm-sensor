@@ -22,6 +22,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+  <script src="sow-overview.js?v=1"></script>
 
   <link rel="stylesheet" href="farm-pop.css?v=20261219-1">
   <style>
@@ -1034,7 +1035,7 @@
         }
         
         try {
-            await db.collection(SOWS_COLLECTION_PATH).doc(sowId).update({
+            await SowOverview.update(db.collection(SOWS_COLLECTION_PATH).doc(sowId), {
               currentStatus: '포유',
               history: history
             });
@@ -1065,7 +1066,7 @@
         const ns = newSow || {};
         if (!user || !ns.sowNo) return;
         try {
-          await db.collection(SOWS_COLLECTION_PATH).add({
+          await SowOverview.add(db.collection(SOWS_COLLECTION_PATH), {
             sowNo: ns.sowNo || '',
             parity: Number(ns.parity) || 0,
             currentStatus: ns.currentStatus || '이유',
@@ -1084,7 +1085,7 @@
         if (!user) return;
         showConfirm("정말로 이 모돈과 모든 기록을 삭제하시겠습니까?", async () => {
           try {
-            await db.collection(SOWS_COLLECTION_PATH).doc(id).delete();
+            await SowOverview.remove(db.collection(SOWS_COLLECTION_PATH).doc(id));
             if (selectedSowId === id) setSelectedSowId(null);
           } catch (err) {
             console.error("Error deleting sow:", err);
@@ -1097,7 +1098,7 @@
         const s = currentSow || {};
         if (!user || !s.id) return;
         try {
-          await db.collection(SOWS_COLLECTION_PATH).doc(s.id).update({
+          await SowOverview.update(db.collection(SOWS_COLLECTION_PATH).doc(s.id), {
             [field]: value
           });
         } catch (err) {
@@ -1124,7 +1125,7 @@
           const updatedHistory = [...(s.history || []).filter(Boolean), newHistoryItem]
             .sort((a, b) => (Number((b || {}).parity) || 0) - (Number((a || {}).parity) || 0));
 
-          await db.collection(SOWS_COLLECTION_PATH).doc(s.id).update({
+          await SowOverview.update(db.collection(SOWS_COLLECTION_PATH).doc(s.id), {
             history: updatedHistory,
             parity: Math.max(Number(s.parity) || 0, newHistoryItem.parity || 0)
           });
@@ -1143,7 +1144,7 @@
         showConfirm("이 기록을 삭제하시겠습니까?", async () => {
           try {
             const updatedHistory = (s.history || []).filter(Boolean).filter((_, idx) => idx !== indexToRemove);
-            await db.collection(SOWS_COLLECTION_PATH).doc(s.id).update({
+            await SowOverview.update(db.collection(SOWS_COLLECTION_PATH).doc(s.id), {
               history: updatedHistory
             });
           } catch (err) {

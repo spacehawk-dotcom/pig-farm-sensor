@@ -7,7 +7,7 @@ await mkdir(out,{recursive:true});
 if(!(await lstat(out)).isDirectory())throw Error('Invalid publication directory');
 const scripts=('batch-history batch-live-temperature batch-temperature-chart batch-transfers env-ha-history '+
   'env-ha-temperature env-public-temperature farm-memo-edit farm-app-menu farm-session feed-weights feeder-core feeder-history '+
-  'feeder-sows feeders gestation-week ha-shared-auth pump-status simulation-core sow-productivity stocking-cohorts '+
+  'feeder-sows feeders gestation-week ha-shared-auth pump-status simulation-core sow-overview sow-productivity stocking-cohorts '+
   'thermal-core thermal-ui trace-app trace-month trace-source ventilation-cycle-archive ventilation-history-charts '+
   'ventilation-journal ventilation-learning ventilation-save-history ventilation-setting-record ventilation winch-chart winch-panel').split(' ');
 const mode=process.env.SUNGAM_DEVICE_MODE||'off';
