@@ -61,10 +61,18 @@
         stopSnapshot?.();stopSnapshot=null;
         if(stopped)return;
         if(!user){window.FarmSession.user().catch(()=>{clearTimeout(timer);emit('error');});return;}
-        stopSnapshot=app.firestore().collection('farms/sungamfarm/sows').onSnapshot({includeMetadataChanges:true},snapshot=>{
+        const sows=app.firestore().collection('farms/sungamfarm/sows');
+        const originals=()=>{
+          stopSnapshot=sows.onSnapshot({includeMetadataChanges:true},snapshot=>{
+            clearTimeout(timer);
+            emit(snapshot.metadata.fromCache?'cache':'ready',index(snapshot.docs.map(doc=>doc.data())));
+          },()=>{clearTimeout(timer);emit('error');});
+        };
+        if (!window.SowOverview) return originals();
+        stopSnapshot=window.SowOverview.watch(sows,rows=>{
           clearTimeout(timer);
-          emit(snapshot.metadata.fromCache?'cache':'ready',index(snapshot.docs.map(doc=>doc.data())));
-        },()=>{clearTimeout(timer);emit('error');});
+          emit('ready',index(rows.map(row=>({...row,history:[...(row.history || []), ...(row.olderDates || [])]}))));
+        },originals,{readOnly:true});
       },()=>{clearTimeout(timer);emit('error');});
     })().catch(()=>{clearTimeout(timer);emit('error');});
     return ()=>{stopped=true;clearTimeout(timer);stopAuth?.();stopSnapshot?.();};

@@ -373,6 +373,7 @@
     </section>
 
     <!-- Tab 2: 종합 분석 대시보드 화면 -->
+    <div id="history-status" role="status" class="hidden rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-900"></div>
     <section id="tab-dashboard" class="space-y-6 hidden">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -635,6 +636,13 @@
 
     let firestoreDB = null;
     let unsubFirestore = null;
+    let historyStatus = '';
+    function showHistoryStatus(message) {
+        historyStatus = message;
+        const status = document.getElementById('history-status');
+        status.textContent = message;
+        status.classList.toggle('hidden', !message || !['dashboard','history'].includes(STATE.activeTab));
+    }
 
     // --- 앱 초기화 시동기 ---
     window.onload = function() {
@@ -645,9 +653,6 @@
         loadSettingsFromStorage();
         loadHistoryFromStorage();
         
-        await initFirebase(); // Firestore 클라우드 초기화 시도
-        setupDragAndDrop();
-
         // 당월 기본값 필터 세팅
         const now = new Date();
         const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -655,6 +660,9 @@
         
         switchTab('upload');
         syncDatabaseUI();
+        await initFirebase();
+        setupDragAndDrop();
+        if (STATE.activeTab === 'dashboard' || STATE.activeTab === 'history') setupFirestoreListener();
     }
 
     function formatNumberInput(element) {
@@ -729,8 +737,7 @@
                 }
                 await firebase.auth().signInAnonymously();
                 firestoreDB = firebase.firestore();
-                setupFirestoreListener();
-                updateDbBadge(true);
+                document.getElementById('db-mode-badge').innerText = 'Firestore 연결됨 · 출하 내역 조회 대기';
             } catch (err) {
                 console.error("Firebase init error:", err);
                 showToast("Firestore 연결 중 오류가 발생했습니다. 설정을 확인하세요.", "error");
@@ -742,11 +749,24 @@
     }
 
     function setupFirestoreListener() {
-        if (!firestoreDB) return;
-        if (unsubFirestore) unsubFirestore();
-        
-        // pig_onepass_batches 컬렉션을 실시간으로 구독
-        unsubFirestore = firestoreDB.collection('pig_onepass_batches').onSnapshot((snapshot) => {
+        if (!firestoreDB || unsubFirestore) return;
+        showHistoryStatus('출하 내역 동기화 중 · 저장된 내역을 표시합니다.');
+        const historyTab = document.getElementById('tab-history');
+        historyTab.inert = true;
+        const offline = setTimeout(() => {
+            historyTab.inert = false;
+            showHistoryStatus('연결 지연 · 이 브라우저에 저장된 출하 내역입니다.');
+        }, 10000);
+        let confirmed = false;
+        unsubFirestore = firestoreDB.collection('pig_onepass_batches').onSnapshot({includeMetadataChanges:true}, (snapshot) => {
+            // A new upload may be the only cached row. Never replace local history with that partial result.
+            if (snapshot.metadata.fromCache && !confirmed) return;
+            clearTimeout(offline);
+            historyTab.inert = false;
+            showHistoryStatus('');
+            updateDbBadge(!snapshot.metadata.fromCache);
+            if (confirmed && !snapshot.docChanges().length) return;
+            confirmed = true;
             const cloudData = [];
             snapshot.forEach(doc => cloudData.push(doc.data()));
             
@@ -758,6 +778,11 @@
             syncDatabaseUI(); // 화면 갱신
             
         }, (error) => {
+            clearTimeout(offline);
+            historyTab.inert = false;
+            unsubFirestore = null;
+            updateDbBadge(false);
+            showHistoryStatus('출하 내역 조회 실패 · 탭을 다시 선택하면 재시도합니다.');
             console.error("Firestore sync error:", error);
             if (error.code === 'permission-denied') {
                 showToast("데이터베이스 읽기 권한이 없습니다. Firestore Rules를 확인하세요.", "error");
@@ -2091,6 +2116,8 @@
     // 탭 탐색 컨트롤러
     function switchTab(tabId) {
         STATE.activeTab = tabId;
+        showHistoryStatus(historyStatus);
+        if (tabId === 'dashboard' || tabId === 'history') setupFirestoreListener();
         
         document.querySelectorAll('section').forEach(sec => sec.classList.add('hidden'));
         document.getElementById(`tab-${tabId}`).classList.remove('hidden');

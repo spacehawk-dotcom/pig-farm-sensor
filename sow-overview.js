@@ -8,9 +8,13 @@
             if (Object.hasOwn(data, key)) row[key] = data[key];
         }
         if (Array.isArray(data.history)) {
-            row.history = data.history.filter(Boolean).sort((a, b) => b.parity - a.parity)
-                .slice(0, 3).map(h => ({parity:h.parity ?? null, date:h.date ?? null,
-                    total:h.total ?? h.totalBorn ?? null, born:h.born ?? null}));
+            // The feeder matches by parity, including duplicates and expected dates.
+            // Keep all matching candidates even when the current parity changes separately.
+            const history = data.history.filter(Boolean).sort((a,b) => b.parity - a.parity);
+            const dates = h => ({parity:h.parity ?? null, date:h.date ?? null, expDate:h.expDate ?? null});
+            row.history = history.slice(0,3).map(h => ({...dates(h),
+                total:h.total ?? h.totalBorn ?? null, born:h.born ?? null}));
+            row.olderDates = history.slice(3).map(dates);
         }
         return row;
     }
@@ -30,7 +34,7 @@
         return ref;
     }
 
-    function watch(collection, display, useOriginals) {
+    function watch(collection, display, useOriginals, {readOnly = false} = {}) {
         const ref = overview(collection);
         let stopped = false;
         const stop = () => { stopped = true; unsubscribe(); };
@@ -43,10 +47,11 @@
             if (stopped || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
             const current = snap.data() || {};
             const day = today();
-            if (current.day === day && current.rows && Object.keys(current.rows).length) {
+            if (current.schema === 2 && current.day === day && current.rows && Object.keys(current.rows).length) {
                 display(Object.entries(current.rows).map(([dbId, row]) => ({...row, dbId})));
                 return;
             }
+            if (readOnly) return fallback();
             // First open each day also reconciles changes from older app versions.
             // Never seed from a cached query, or publish across a concurrent edit.
             try {
@@ -57,7 +62,7 @@
                 await ref.firestore.runTransaction(async tx => {
                     const live = (await tx.get(ref)).data() || {};
                     if (live.revision !== current.revision || stopped) return;
-                    tx.set(ref, {day, rows, revision:(live.revision || 0) + 1});
+                    tx.set(ref, {schema:2, day, rows, revision:(live.revision || 0) + 1});
                 });
             } catch { fallback(); }
         }, fallback);

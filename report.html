@@ -13,7 +13,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-  <script src="sow-overview.js?v=1"></script>
+  <script src="sow-overview.js?v=2"></script>
+  <script src="farm-reads.js?v=1"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 
   <script src="sow-productivity.js?v=20261229-1"></script>
@@ -587,13 +588,8 @@
       const [sowLoadError, setSowLoadError] = useState(false);
       const [weaningRecords, setWeaningRecords] = useState({});
       const [farmSettings, setFarmSettings] = useState({});
-      const [shipments, setShipments] = useState([]);
-      const [shipmentSummaries, setShipmentSummaries] = useState({});
-      const [gBatches, setGBatches] = useState([]);
-      const [wBatches, setWBatches] = useState([]);
-      const [accidents, setAccidents] = useState([]);
       const [feedRecords, setFeedRecords] = useState([]);
-      const [onepassBatches, setOnepassBatches] = useState([]);
+
 
       const mockFeedRecords = useMemo(() => {
           const cy = new Date().getFullYear().toString();
@@ -693,16 +689,7 @@
           if (doc.exists) setFarmSettings(doc.data());
         }));
 
-        unsubs.push(db.collection(SHIPMENTS_COLLECTION_PATH).onSnapshot(s => setShipments(s.docs.map(doc => doc.data()))));
-        unsubs.push(db.collection(SHIPMENT_SUMMARIES_PATH).onSnapshot(s => {
-          const summaries = {}; s.docs.forEach(doc => summaries[doc.id] = doc.data()); setShipmentSummaries(summaries);
-        }));
-
-        unsubs.push(db.collection(GROWER_PATH).onSnapshot(s => setGBatches(s.docs.map(doc => ({ id: doc.data().id || parseInt(doc.id.replace('batch_', '')), ...doc.data() })))));
-        unsubs.push(db.collection(WEANING_PATH).onSnapshot(s => setWBatches(s.docs.map(doc => ({ id: doc.data().id || parseInt(doc.id.replace('batch_', '')), ...doc.data() })))));
-        unsubs.push(db.collection(ACCIDENTS_PATH).onSnapshot(s => setAccidents(s.docs.map(doc => ({ id: doc.id, ...doc.data() })))));
         unsubs.push(db.collection(FEEDS_COLLECTION_PATH).onSnapshot(s => setFeedRecords(s.docs.map(doc => FeedWeights.normalizeOrder(doc.data())))));
-        unsubs.push(db.collection('pig_onepass_batches').onSnapshot(s => setOnepassBatches(s.docs.map(doc => doc.data()))));
 
         return () => unsubs.forEach(unsub => unsub());
       }, [user]);
@@ -733,6 +720,36 @@
         switch(status) { case '포유': return 'text-emerald-600 bg-emerald-50 border-emerald-200'; case '임신': return 'text-blue-600 bg-blue-50 border-blue-200'; case '재발': return 'text-rose-600 bg-rose-50 border-rose-200'; default: return 'text-slate-600 bg-slate-100 border-slate-200'; }
       };
 
+      const oneYearAgoStr = formatDate(new Date(new Date().setFullYear(new Date().getFullYear() - 1)));
+      const annual = FarmReads.useLive(user, oneYearAgoStr, true, () => [
+        db.collection(SHIPMENTS_COLLECTION_PATH).where('date','>=',oneYearAgoStr),
+        db.collection(SHIPMENT_SUMMARIES_PATH).where(firebase.firestore.FieldPath.documentId(),'>=',oneYearAgoStr)
+      ]);
+      const older = FarmReads.useLive(user, oneYearAgoStr, isShipmentScheduleOpen, () => [
+        db.collection(SHIPMENTS_COLLECTION_PATH).where('date','<',oneYearAgoStr),
+        db.collection(SHIPMENT_SUMMARIES_PATH).where(firebase.firestore.FieldPath.documentId(),'<',oneYearAgoStr)
+      ]);
+      const shipments = useMemo(() => [annual.snapshots[0], older.snapshots[0]]
+        .flatMap(s => (s?.docs || []).map(d => d.data())), [annual.snapshots, older.snapshots]);
+      const shipmentSummaries = useMemo(() => Object.fromEntries([annual.snapshots[1], older.snapshots[1]]
+        .flatMap(s => (s?.docs || []).map(d => [d.id, d.data()]))), [annual.snapshots, older.snapshots]);
+      const needSettlement = annual.ready && annual.snapshots[0].docs.reduce((total, doc) =>
+        total + Number(doc.data().count || 0), 0) === 0;
+      const settlement = FarmReads.useLive(user, 'settlement', isSettlementScheduleOpen || needSettlement,
+        () => [db.collection('pig_onepass_batches')]);
+      const onepassBatches = useMemo(() => (settlement.snapshots[0]?.docs || []).map(doc => doc.data()), [settlement.snapshots]);
+      const grower = FarmReads.useLive(user, 'grower', isMortalityScheduleOpen || isShipmentScheduleOpen,
+        () => [db.collection(GROWER_PATH)]);
+      const mortality = FarmReads.useLive(user, 'mortality', isMortalityScheduleOpen,
+        () => [db.collection(WEANING_PATH), db.collection(ACCIDENTS_PATH)]);
+      const batches = snapshot => (snapshot?.docs || []).map(doc => ({id:doc.data().id || parseInt(doc.id.replace('batch_', '')), ...doc.data()}));
+      const gBatches = useMemo(() => batches(grower.snapshots[0]), [grower.snapshots]);
+      const wBatches = useMemo(() => batches(mortality.snapshots[0]), [mortality.snapshots]);
+      const accidents = useMemo(() => (mortality.snapshots[1]?.docs || []).map(doc => ({id:doc.id, ...doc.data()})), [mortality.snapshots]);
+      const mortalityNotice = grower.notice || mortality.notice;
+      const shipmentNotice = annual.notice || older.notice || grower.notice;
+      const metricsNotice = annual.notice || (needSettlement && settlement.notice);
+
       const filteredSows = useMemo(() => {
         let result = sows.filter(Boolean);
         if (listFilter) {
@@ -751,8 +768,7 @@
           total: sows.filter(s => { const p = Number(s.parity)||0; return p >= 1 || (p === 0 && s.currentStatus === '임신'); }).length,
           status: { '이유': 0, '임신': 0, '포유': 0, '재발': 0 }, parity: {}
         };
-        const oneYearAgoStr = formatDate(new Date(new Date().setFullYear(new Date().getFullYear() - 1)));
-        
+
         sows.forEach(s => {
           const p = Number(s.parity) || 0;
           if (p === 0 && s.currentStatus !== '임신') return; 
@@ -817,7 +833,7 @@
         stats.marketFcr = yearlyWeightGainKg > 0 ? (yearlyMarketFeedKg / yearlyWeightGainKg).toFixed(2) : "0.00";
 
         return stats;
-      }, [sows, weaningRecords, farmSettings, shipments, shipmentSummaries, allFeedRecords, onepassBatches]);
+      }, [sows, weaningRecords, farmSettings, shipments, shipmentSummaries, allFeedRecords, onepassBatches, oneYearAgoStr]);
 
       const monthlyActivityStats = useMemo(() => {
         const sm = {};
@@ -1180,7 +1196,8 @@
               </div>
             </section>
 
-            {sows.length > 0 && (
+            {sows.length > 0 && metricsNotice}
+            {sows.length > 0 && !metricsNotice && (
               <section className="metrics" aria-label="주요 생산성 지표">
                 <Metric icon="sow" label="연평균 상시 모돈수" value={dashboardStats.avgSows} unit="두"
                   note={farmSettings.avgSowCount > 0 ? '월말 기록 및 평균' : '현재 모돈수 기준'} onClick={() => setShowMonthlySowModal(true)} />
@@ -1290,7 +1307,8 @@
                 <section className="report-box">
                   <ReportHeading icon="sales" title="올해 월별 출하 정산 요약" hint="원패스 연동 · 월별 정산 내역"
                     expanded={isSettlementScheduleOpen} onToggle={() => setIsSettlementScheduleOpen(!isSettlementScheduleOpen)} />
-                  {isSettlementScheduleOpen && (
+                  {isSettlementScheduleOpen && settlement.notice}
+                  {isSettlementScheduleOpen && settlement.ready && (
                     <div className="flex overflow-x-auto gap-2 pb-2 snap-x months sales animate-[slideUp_0.2s_ease-out]">
                       {monthlySettlementStats.length === 0 ? <div className="w-full text-center py-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs font-bold text-slate-400">등록된 출하 정산 데이터가 없습니다.</div> : monthlySettlementStats.map((stat) => {
                         const [yyyy, mm] = stat.ym.split('-');
@@ -1321,9 +1339,10 @@
                 <section className="report-box">
                   <ReportHeading icon="loss" title="올해 월별 폐사·도태 현황" hint="이유·육성 두수를 누르면 일령별 기록이 열립니다"
                     expanded={isMortalityScheduleOpen} onToggle={() => setIsMortalityScheduleOpen(!isMortalityScheduleOpen)}>
-                    {isMortalityScheduleOpen && <button className="export" onClick={downloadMortalityExcel}><Download c="w-4 h-4" />엑셀</button>}
+                    {isMortalityScheduleOpen && !mortalityNotice && <button className="export" onClick={downloadMortalityExcel}><Download c="w-4 h-4" />엑셀</button>}
                   </ReportHeading>
-                  {isMortalityScheduleOpen && (
+                  {isMortalityScheduleOpen && mortalityNotice}
+                  {isMortalityScheduleOpen && !mortalityNotice && (
                     <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-inner months animate-[slideUp_0.2s_ease-out]">
                       <table className="w-full text-xs font-mono border-collapse excel-table text-slate-700 min-w-[900px]">
                         <thead>
@@ -1371,7 +1390,8 @@
                 <section className="report-box">
                   <ReportHeading icon="truck" title="출하 기록 및 예정" hint="사육현황 연동"
                     expanded={isShipmentScheduleOpen} onToggle={() => setIsShipmentScheduleOpen(!isShipmentScheduleOpen)} />
-                  {isShipmentScheduleOpen && (
+                  {isShipmentScheduleOpen && shipmentNotice}
+                  {isShipmentScheduleOpen && !shipmentNotice && (
                     <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-60 overflow-y-auto shipment-grid pb-2 animate-[slideUp_0.2s_ease-out]">
                       {groupedShipments.length === 0 ? <div className="col-span-full text-center py-6 bg-slate-50 rounded-xl text-xs font-bold text-slate-400">등록된 출하 기록이 없습니다.</div> : groupedShipments.map((record, idx) => {
                         const isExpected = record.isExpected;

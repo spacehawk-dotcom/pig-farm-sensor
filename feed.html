@@ -20,6 +20,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
     <script src="feed-weights.js?v=20261217"></script>
+    <script src="farm-reads.js?v=1"></script>
 
     <link rel="stylesheet" href="farm-pop.css?v=20261219-1">
     <style>
@@ -204,8 +205,7 @@
 
         function App() {
             const [user, setUser] = useState(null);
-            const [orders, setOrders] = useState([]);
-            const [loading, setLoading] = useState(true);
+            const [todayStr, setTodayStr] = useState(() => FarmReads.localDay(new Date()));
 
             // 공통 토스트 및 팝업
             const [alertMsg, setAlertMsg] = useState(null);
@@ -243,10 +243,6 @@
 
             // 계산기 접기/펴기
             const [showCalculator, setShowCalculator] = useState(false);
-
-            // 사육현황 앱 실시간 동기화용 수집 상태
-            const [weaningRecords, setWeaningRecords] = useState({});
-            const [batchList, setBatchList] = useState([]);
 
             // 계산기 지대 수동 재고 입력창 상태
             const [stockF1, setStockF1] = useState('');
@@ -311,71 +307,53 @@
             };
 
             const todayDateString = useMemo(() => {
-                const today = new Date();
-                const year = today.getFullYear();
-                const month = String(today.getMonth() + 1).padStart(2, '0');
-                const day = String(today.getDate()).padStart(2, '0');
+                const [year, month, day] = todayStr.split('-');
+                const today = new Date(year, month-1, day);
                 const weekDays = ['일', '월', '화', '수', '목', '금', '토'];
                 return `${year}년 ${month}월 ${day}일 (${weekDays[today.getDay()]})`;
+            }, [todayStr]);
+
+            useEffect(() => {
+                let timer;
+                const update = () => {
+                    const now = new Date();
+                    setTodayStr(FarmReads.localDay(now));
+                    clearTimeout(timer);
+                    timer = setTimeout(update, new Date(now.getFullYear(), now.getMonth(), now.getDate()+1) - now + 100);
+                };
+                update();
+                document.addEventListener('visibilitychange', update);
+                return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', update); };
             }, []);
 
             useEffect(() => {
                 auth.signInAnonymously().catch(err => console.warn("익명 로그인 실패:", err));
                 const unsubscribeAuth = auth.onAuthStateChanged((currentUser) => {
                     setUser(currentUser);
-                    if (!currentUser) setLoading(false);
                 });
                 return () => unsubscribeAuth();
             }, []);
 
-            useEffect(() => {
-                if (!user) return;
-
-                const unsubscribeOrders = db.collection(FEED_ORDERS_COLLECTION_PATH).onSnapshot(
-                    snapshot => setOrders(snapshot.docs.map(doc => {
-                        const data = FeedWeights.normalizeOrder(doc.data());
-                        return data ? { id: doc.id, ...data } : null;
-                    }).filter(Boolean).sort((a,b) => b.date.localeCompare(a.date))),
-                    err => console.error("Firestore Error:", err)
-                );
-                const unsubscribeWeaningRecords = db.collection(WEANING_RECORDS_COLLECTION_PATH)
-                    .onSnapshot(
-                        (snapshot) => {
-                            const records = {};
-                            snapshot.docs.forEach(doc => {
-                                const data = doc.data();
-                                if (data) records[doc.id] = data;
-                            });
-                            setWeaningRecords(records);
-                        },
-                        (error) => console.warn("사육현황 성적 수집 실패:", error)
-                    );
-
-                const unsubscribeWeaningBatches = db.collection(WEANING_BATCHES_COLLECTION_PATH)
-                    .onSnapshot(
-                        (snapshot) => {
-                            const weaningList = snapshot.docs.map(doc => ({ id: doc.id, type: 'weaning', ...doc.data() }));
-                            setBatchList(prev => [...prev.filter(b => b.type !== 'weaning'), ...weaningList]);
-                        },
-                        (error) => console.warn("이유사 배치 수집 실패:", error)
-                    );
-
-                const unsubscribeGrowerBatches = db.collection(GROWER_BATCHES_COLLECTION_PATH)
-                    .onSnapshot(
-                        (snapshot) => {
-                            const growerList = snapshot.docs.map(doc => ({ id: doc.id, type: 'grower', ...doc.data() }));
-                            setBatchList(prev => [...prev.filter(b => b.type !== 'grower'), ...growerList]);
-                        },
-                        (error) => console.warn("육성사 배치 수집 실패:", error)
-                    );
-
-                return () => {
-                    unsubscribeOrders();
-                    unsubscribeWeaningRecords();
-                    unsubscribeWeaningBatches();
-                    unsubscribeGrowerBatches();
+            const ordersRef = db.collection(FEED_ORDERS_COLLECTION_PATH);
+            const todayOrders = FarmReads.useLive(user, todayStr, true, () => [
+                FarmReads.range(ordersRef, 'date', todayStr, todayStr+'\uf8ff')
+            ]);
+            const pending = FarmReads.useLive(user, 'pending', true, () => [ordersRef.where('isShared','==',false)]);
+            const calendar = FarmReads.useLive(user, showCalendarModal ? calendarYear+'-'+calendarMonth : null,
+                showCalendarModal, () => FarmReads.calendar(ordersRef, calendarYear, calendarMonth));
+            const calculator = FarmReads.useLive(user, 'calculator', showCalculator, () => [
+                db.collection(WEANING_RECORDS_COLLECTION_PATH).where(firebase.firestore.FieldPath.documentId(), 'in',
+                    targetThursdays.map(d => d.dbKey)),
+                db.collection(WEANING_BATCHES_COLLECTION_PATH), db.collection(GROWER_BATCHES_COLLECTION_PATH)
+            ]);
+            const {weaningRecords, batchList} = useMemo(() => {
+                const [records, weaning, grower] = calculator.snapshots;
+                const batches = (snapshot, type) => (snapshot?.docs || []).map(doc => ({id:doc.id, type, ...doc.data()}));
+                return {
+                    weaningRecords: Object.fromEntries((records?.docs || []).map(doc => [doc.id, doc.data()])),
+                    batchList: [...batches(weaning,'weaning'), ...batches(grower,'grower')]
                 };
-            }, [user]);
+            }, [calculator.snapshots]);
 
             const computedWeanCounts = useMemo(() => {
                 const getCountForDate = (dateStr) => {
@@ -485,14 +463,13 @@
             };
 
             const dailyOrders = useMemo(() => {
-                const todayStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
-                const filtered = orders.filter(o => o.date.startsWith(todayStr));
+                const filtered = FarmReads.orders(todayOrders.snapshots);
                 const typeOrder = { '젖돈': 1, '육성': 2, '임신': 3, '포유': 4, '후보돈': 5, '우유 사료': 6, '첨가제': 7 };
                 return filtered.sort((a, b) => {
                     if (typeOrder[a.feedType] !== typeOrder[b.feedType]) return typeOrder[a.feedType] - typeOrder[b.feedType];
                     return b.date.localeCompare(a.date);
                 });
-            }, [orders]);
+            }, [todayOrders.snapshots]);
 
             const bagOrders = useMemo(() => {
                 return dailyOrders
@@ -505,11 +482,8 @@
             }, [dailyOrders]);
 
             // 과거 미전송 데이터 추출 메모
-            const unsentPastOrders = useMemo(() => {
-                const todayStr = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
-                return orders.filter(o => o.isShared === false && !o.date.startsWith(todayStr))
-                             .sort((a, b) => b.date.localeCompare(a.date));
-            }, [orders]);
+            const unsentPastOrders = useMemo(() => FarmReads.orders(pending.snapshots)
+                .filter(o => !o.date.startsWith(todayStr)), [pending.snapshots, todayStr]);
 
             // Computing sum statistics for today
             const dailySummaryStats = useMemo(() => {
@@ -937,6 +911,7 @@
             };
 
             const calendarDaysData = useMemo(() => {
+                const orders = FarmReads.orders(calendar.snapshots);
                 const firstDayIndex = new Date(calendarYear, calendarMonth, 1).getDay();
                 const totalDaysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
                 const today = new Date();
@@ -975,7 +950,7 @@
                     });
                 }
                 return { cells, currentMonthTotal };
-            }, [orders, calendarYear, calendarMonth]);
+            }, [calendar.snapshots, calendarYear, calendarMonth]);
 
             const handlePrevMonth = () => {
                 if (calendarMonth === 0) { setCalendarMonth(11); setCalendarYear(y => y - 1); } 
@@ -1002,10 +977,11 @@
                                 <a href="index.html"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>사육현황</a>
                               </header>
                     <section className="farm-hero">
-                        <h2>오늘 주문 <strong>{dailyOrders.length}</strong>건</h2>
-                        <p className="order-date">{todayDateString} · 합계 {dailySummaryStats.total.toFixed(3)}톤</p>
+                        <h2>오늘 주문 <strong>{todayOrders.ready ? dailyOrders.length : '—'}</strong>건</h2>
+                        <p className="order-date">{todayDateString} · 합계 {todayOrders.ready ? dailySummaryStats.total.toFixed(3) : '—'}톤</p>
                     </section>
 
+                    {todayOrders.notice || pending.notice}
                     {/* --- Rendering primary interface layout grid --- */}
                     <div className="order-layout">
                         
@@ -1098,7 +1074,8 @@
                                         <span><span>{showCalculator ? "접기" : "펼치기"}</span><ChevronDown className="w-4 h-4" /></span>
                                     </button>
 
-                                    {showCalculator && (
+                                    {showCalculator && calculator.notice}
+                                    {showCalculator && calculator.ready && (
                                         <div className="mt-6 border-t border-slate-100 pt-5 space-y-5 animate-[slideUp_0.15s_ease-out]">
                                             
                                             {/* 계산기 설정 제어 및 일정 가이드라인 */}
@@ -1752,14 +1729,15 @@
                                         </div>
                                         <div className="bg-amber-50 border border-amber-200 text-amber-950 px-4 py-3 rounded-xl font-bold text-xs flex items-center justify-between sm:justify-start gap-3 w-full sm:w-auto">
                                             <span>선택 월 총합계</span>
-                                            <span className="text-lg text-amber-600 font-black">{calendarDaysData.currentMonthTotal.toFixed(3)} <span className="text-xs">톤</span></span>
+                                            <span className="text-lg text-amber-600 font-black">{calendar.ready ? calendarDaysData.currentMonthTotal.toFixed(3) : '—'} <span className="text-xs">톤</span></span>
                                         </div>
                                     </div>
                                     <div className="grid grid-cols-7 gap-1 text-center font-bold text-xs bg-slate-100 rounded-lg p-2 mb-2 text-slate-600">
                                         <div className="text-rose-500">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div className="text-blue-500">토</div>
                                     </div>
                                     <div className="grid grid-cols-7 gap-1 md:gap-2">
-                                        {calendarDaysData.cells.map((cell, idx) => {
+                                        {!calendar.ready && <div className="col-span-7">{calendar.notice}</div>}
+                                        {calendar.ready && calendarDaysData.cells.map((cell, idx) => {
                                             if (cell.isEmpty) return <div key={`empty-${idx}`} className="bg-slate-50 border border-slate-200/50 min-h-[5.5rem] rounded-xl opacity-30"></div>;
                                             let dayLabelColor = 'text-slate-800';
                                             if (cell.dayOfWeek === 0) dayLabelColor = 'text-rose-500';

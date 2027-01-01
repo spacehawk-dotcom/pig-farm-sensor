@@ -437,51 +437,64 @@
                 : '오늘 실외온도 기록 수집 중';
         }
 
+        // 일교차는 최근 기록에서 함께 계산한다. 오늘 기록이 잘렸을 때만 별도로 읽는다.
+        const historyLimit = 4320;
         function startDailyTemperatureSync() {
-            let activeDay = null, unsubscribe = null, rolloverTimer = null;
-            const syncDay = () => {
-                const { start, end } = getKoreanDayBounds();
-                if (activeDay === start) return;
-                activeDay = start;
-                if (unsubscribe) unsubscribe();
-                clearTimeout(rolloverTimer);
+            let activeDay, unsubscribe, rolloverTimer, latest;
+            const render = snapshot => {
+                const {start,end} = getKoreanDayBounds();
                 dailySensorHistoryMap = {};
+                snapshot?.forEach(child => {
+                    const time = Number(child.key);
+                    if (!Number.isFinite(time) || time < start || time >= end) return;
+                    for (const [sensorKey, sensorData] of Object.entries(child.val() || {})) {
+                        const raw = sensorData?.temp;
+                        if ((typeof raw !== 'number' && typeof raw !== 'string') || !String(raw).trim()) continue;
+                        const temp = Number(raw);
+                        if (!Number.isFinite(temp)) continue;
+                        (dailySensorHistoryMap[sensorKey] ||= []).push({time,temp});
+                    }
+                });
                 renderOutdoorDailyRange();
                 renderAllBatchesSummary();
-                // 로그 키는 기록 시각의 Unix 밀리초 값. 건수 제한 없이 오늘 기록을 조회한다.
+            };
+            function syncDay() {
+                const {start,end} = getKoreanDayBounds();
+                if (start !== activeDay) {
+                    activeDay = start;
+                    unsubscribe?.();
+                    unsubscribe = null;
+                    clearTimeout(rolloverTimer);
+                    rolloverTimer = setTimeout(syncDay, Math.max(1, end - Date.now() + 50));
+                }
+                if (unsubscribe || latest === undefined) return;
+                let oldest;
+                latest?.forEach(child => { oldest = Number(child.key); return true; });
+                if (latest && (latest.size < historyLimit || oldest < start)) {
+                    render(latest);
+                    return;
+                }
+                render(null);
                 const dailyRef = query(ref(rtdb, 'history_logs'), orderByKey(), startAt(String(start)), endAt(String(end - 1)));
                 unsubscribe = onValue(dailyRef, snapshot => {
-                    if (activeDay !== start) return;
-                    dailySensorHistoryMap = {};
-                    snapshot.forEach(child => {
-                        const time = Number(child.key);
-                        for (const [sensorKey, sensorData] of Object.entries(child.val() || {})) {
-                            const rawTemp = sensorData?.temp;
-                            if (rawTemp == null || (typeof rawTemp !== 'number' && typeof rawTemp !== 'string') || String(rawTemp).trim() === '') continue;
-                            const temp = Number(rawTemp);
-                            if (!Number.isFinite(temp) || !Number.isFinite(time)) continue;
-                            if (!dailySensorHistoryMap[sensorKey]) dailySensorHistoryMap[sensorKey] = [];
-                            dailySensorHistoryMap[sensorKey].push({ time, temp });
-                        }
-                    });
-                    renderOutdoorDailyRange();
-                    renderAllBatchesSummary();
+                    if (activeDay === start) render(snapshot);
                 }, () => {
-                    dailySensorHistoryMap = {};
+                    if (activeDay !== start) return;
+                    render(null);
                     document.getElementById('outdoor-daily-range').textContent='오늘 실외온도 기록을 불러오지 못했습니다.';
                 });
-                rolloverTimer = setTimeout(syncDay, Math.max(1, end - Date.now() + 50));
-            };
+            }
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) syncDay();
             });
-            syncDay();
+            return snapshot => { latest = snapshot; syncDay(); };
         }
 
         function startSensorDataSync() {
-            startDailyTemperatureSync();
-            const historyRef = query(ref(rtdb, 'history_logs'), limitToLast(4320));
+            const syncDaily = startDailyTemperatureSync();
+            const historyRef = query(ref(rtdb, 'history_logs'), orderByKey(), limitToLast(historyLimit));
             onValue(historyRef, (snapshot) => {
+                syncDaily(snapshot);
                 sensorDataMap = {}; outdoorTimedHistory = []; outdoorMeasurement = null;
                 if (snapshot.exists()) {
                     snapshot.forEach(childSnapshot => {
@@ -507,6 +520,7 @@
                 }
                 refreshAutomaticSettings();
             }, () => {
+                syncDaily(null);
                 outdoorMeasurement = null;
                 refreshAutomaticSettings();
             });
