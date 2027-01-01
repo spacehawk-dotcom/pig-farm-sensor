@@ -12,7 +12,8 @@
         <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
         <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
         <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-        <script src="sow-overview.js?v=2"></script>
+        <script src="sow-overview.js?v=3"></script>
+        <script src="report-overview.js?v=1"></script>
         <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
         <!-- SheetJS -->
         <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1560,16 +1561,18 @@
                         const due = live?.pendingShipments?.filter(ps => ps.date <= today);
                         if (!due?.length) return;
                         const penDetails = [...live.penDetails], penDates = [...live.penDates];
+                        const shipments = ReportOverview.writer(tx, db.collection(COLS.SHIPMENTS));
                         for (const ps of due) for (const i of ps.items) {
                             const date = penDates[i.pIdx] || live.weaningDate || live.date;
                             penDetails[i.pIdx] = Math.max(0, penDetails[i.pIdx] - i.count);
                             if (!penDetails[i.pIdx]) penDates[i.pIdx] = '';
                             const id = `${b.id}_${i.pIdx}_${ps.date}_${i.count}`;
-                            tx.set(db.collection(COLS.SHIPMENTS).doc(id), {
+                            shipments.set(db.collection(COLS.SHIPMENTS).doc(id), {
                                 date:ps.date, stage, batchId:b.id, penIndex:i.pIdx, count:i.count,
                                 stockingDate:date || '', timestamp:new Date().toISOString()
                             }, {merge:true});
                         }
+                        shipments.flush();
                         const pigs = penDetails.reduce((a, n) => a + n, 0);
                         batchHistory.write(tx, snap, {
                             penDetails, penDates, pigs, pens:penDetails.filter(n => n > 0).length,
@@ -3143,7 +3146,11 @@
                                 if (next) tx.set(initialRef, {...next, updatedAt:new Date().toISOString()});
                             }
                             if (accident) tx.set(db.collection(COLS.ACCIDENTS).doc(), accident);
-                            if (shipment) tx.set(db.collection(COLS.SHIPMENTS).doc(), shipment);
+                            if (shipment) {
+                                const shipments = ReportOverview.writer(tx, db.collection(COLS.SHIPMENTS));
+                                shipments.set(db.collection(COLS.SHIPMENTS).doc(), shipment);
+                                shipments.flush();
+                            }
                             batchHistory.write(tx, snap, updateData, (pIdx + 1) + '칸 ' + (labels.join(' · ') || '수정'),
                                 {force:!!(accident || shipment)});
                         });
@@ -3236,7 +3243,8 @@
                 shipment_detail_confirmed: async () => {
                     const date = document.getElementById('m-ship-date').value, avgWeight = document.getElementById('m-ship-avg-weight').value, memo = document.getElementById('m-ship-memo').value;
                     if (isLocalEnv) state.shipmentSummaries[date] = { avgWeight, memo };
-                    else await db.doc(`${COLS.SHIPMENT_SUMMARIES}/${date}`).set({ avgWeight, memo, updatedAt: new Date().toISOString() }, { merge: true });
+                    else await ReportOverview.save(db.collection(COLS.SHIPMENT_SUMMARIES).doc(date), 'set',
+                        { avgWeight, memo, updatedAt: new Date().toISOString() }, { merge: true });
                 },
                 shipment_detail_pending: async () => {
                     const date = document.getElementById('m-ship-date').value, memo = document.getElementById('m-ship-memo').value;
@@ -3321,7 +3329,7 @@
                     if (isLocalEnv) {
                         const idx = state.shipments.findIndex(s => s.dbId === docId);
                         if (idx !== -1) state.shipments.splice(idx, 1);
-                    } else await db.collection(COLS.SHIPMENTS).doc(docId).delete();
+                    } else await ReportOverview.save(db.collection(COLS.SHIPMENTS).doc(docId), 'remove');
                     utils.showToast("기록 삭제 완료");
                     const remaining = state.shipments.filter(s => s.date === date && s.dbId !== docId);
                     if (remaining.length > 0) window.openModal('shipment_detail_confirmed', date);

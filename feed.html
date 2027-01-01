@@ -21,6 +21,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
     <script src="feed-weights.js?v=20261217"></script>
     <script src="farm-reads.js?v=1"></script>
+    <script src="report-overview.js?v=1"></script>
 
     <link rel="stylesheet" href="farm-pop.css?v=20261219-1">
     <style>
@@ -604,7 +605,7 @@
 
                 showConfirm(`재고 차감 및 확인된 최종 실주문량 1호(${nF1}포), 2호(${nF2}포), 3호(${nF3}포)${extraSummary ? ', ' + extraSummary : ''}를 당일 주문에 즉시 추가하시겠습니까?`, async () => {
                     try {
-                        const batch = db.batch();
+                        const batch = ReportOverview.writer(db.batch(), ordersRef);
                         let count = 0;
 
                         const now = new Date();
@@ -741,7 +742,7 @@
 
                 try {
                     if (editingOrderId) {
-                        await db.collection(FEED_ORDERS_COLLECTION_PATH).doc(editingOrderId).update({
+                        await ReportOverview.save(ordersRef.doc(editingOrderId), 'update', {
                             feedType: bulkFeedType, 
                             bulkBin, 
                             quantity: qVal, 
@@ -750,7 +751,7 @@
                         });
                         showToast("📝 벌크 사료 주문서가 수정되었습니다.", "bg-amber-600");
                     } else {
-                        await db.collection(FEED_ORDERS_COLLECTION_PATH).add({
+                        await ReportOverview.save(ordersRef.doc(), 'set', {
                             feedType: bulkFeedType, 
                             bulkBin, 
                             quantity: qVal, 
@@ -785,7 +786,7 @@
             const handleDeleteClick = (id) => {
                 showConfirm("이 주문 내역을 삭제하시겠습니까?", async () => {
                     try {
-                        await db.collection(FEED_ORDERS_COLLECTION_PATH).doc(id).delete();
+                        await ReportOverview.save(ordersRef.doc(id), 'remove');
                         showToast("🗑️ 성공적으로 삭제되었습니다.", "bg-slate-700");
                         if (editingOrderId === id) resetForms();
                     } catch (err) {

@@ -13,9 +13,9 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-  <script src="sow-overview.js?v=2"></script>
+  <script src="sow-overview.js?v=4"></script>
   <script src="farm-reads.js?v=1"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <script src="report-overview.js?v=5"></script>
 
   <script src="sow-productivity.js?v=20261229-1"></script>
   <script src="feed-weights.js?v=20261217"></script>
@@ -43,8 +43,8 @@
     .report :is(a,button,input,select):focus-visible { outline:3px solid #656ded; outline-offset:2px }
     .report-bar, .report-main { max-width:1020px; margin:auto; padding:0 18px }
     .report-bar, .report-bar h1, .report-bar nav, .report-bar a, .report-hero div, .report-hero button,
-    .metric-top, .week-heading, .week-heading h2, .week-heading button, .report-heading, .report-heading button,
-    .fold, .report .export, .year-weaned, .week-card>span { display:flex; align-items:center; gap:8px }
+    .metric-top, .week-heading, .week-heading button, .report-heading, .report-heading button,
+    .fold, .report .export, .week-card>span { display:flex; align-items:center; gap:8px }
     .report-bar { justify-content:space-between; min-height:70px; padding-block:10px }
     .report-bar h1 { font-size:20px; font-weight:800; letter-spacing:-.055em }
     .report-bar a, .report-hero button, .week-heading button, .report .export {
@@ -86,7 +86,9 @@
     .metric-label { font-size:14px; font-weight:700; color:#394a70 }
     .metric strong { font-size:30px; font-weight:800; letter-spacing:-.04em; line-height:1.35 }
     .metric small { font-size:15px; margin-left:3px }
-    .metric-note, .report-heading small { font-size:12px; color:var(--soft); font-weight:500 }
+    .report-heading small { font-size:12px; color:var(--soft); font-weight:500 }
+    .metric-years { margin:auto; border:0; border-radius:22px; padding:20px; width:min(400px,92vw); max-height:82vh; color:var(--ink) }
+    .metric-years::backdrop { background:#101b3a99; backdrop-filter:blur(3px) }
     .report-box { padding:14px 18px }
     .report-heading { gap:6px }
     .report-heading>button:first-child { flex:1; gap:11px; text-align:left; font-size:16px; font-weight:800 }
@@ -105,8 +107,7 @@
     .litter-compare small { display:block; color:#64748b; font-size:11px }
     @media(max-width:359px) { .litter-compare { font-size:11px } }
 
-    .weeks { padding-block:17px }
-    .week-heading h2 { margin-right:auto; font-size:17px; font-weight:800 }
+    .week-heading { justify-content:flex-end }
     .week-heading .add-week { color:white; background:var(--purple) }
     .report .export { color:#067258; background:#ddf9ef }
     .week-strip { display:flex; align-items:center; gap:9px; margin:14px 0; container-type:inline-size }
@@ -115,11 +116,11 @@
     .week-strip:has(.empty-week) .step { display:none }
     .empty-week { flex:1; text-align:center; color:var(--soft); padding:18px; font-size:14px }
     .week-card {
-      flex:0 0 calc((100% - 50px) / 6); text-align:left; border:1px solid var(--line); background:#f8faff;
+      min-width:102px; flex:0 0 calc((100% - 50px) / 6); text-align:left; border:1px solid var(--line); background:#f8faff;
       padding:11px; border-radius:14px; scroll-snap-align:start; font-size:13px; color:var(--soft);
     }
-    .week-card>strong { display:block; margin-bottom:6px; font-size:14px; color:#334582 }
-    .week-card>span, .year-weaned { justify-content:space-between }
+    .week-card>strong { white-space:nowrap; display:block; margin-bottom:6px; font-size:14px; color:#334582 }
+    .week-card>span { justify-content:space-between }
     .week-card>span { margin-top:3px }
     .week-card b { font-weight:800; color:var(--ink); font-size:15px }
     .week-card small { font-size:12px; margin-left:2px; font-weight:600 }
@@ -129,13 +130,41 @@
     @container (max-width:870px) { .week-card { flex-basis:calc((100% - 40px) / 5) } }
     @container (max-width:740px) { .week-card { flex-basis:calc((100% - 30px) / 4) } }
     @container (max-width:610px) { .week-card { flex-basis:calc((100% - 20px) / 3) } }
-    .year-weaned { font-size:14px; font-weight:700; background:#eaeaff; color:#373d99; padding:10px 14px; border-radius:13px }
-    .year-weaned strong { font-size:21px; font-weight:800 }
-    .year-weaned small { font-size:13px; margin-left:3px }
+    .summary-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px }
+    .summary-cards button { display:flex; align-items:center; text-align:left; gap:10px; padding:16px 12px; font-size:14px; font-weight:800; line-height:1.35 }
+    .summary-cards button>span:nth-child(2) { flex:1 }
+    .summary-cards small { display:block; margin-bottom:3px; color:var(--soft); font-weight:600; font-size:12px }
+    .summary-cards button:hover { box-shadow:inset 0 0 0 1.5px #8396fb }
+    .summary-dialog { width:min(520px,94vw); padding:0; max-height:88dvh }
+    .summary-body { padding:18px }
+    .summary-years { display:flex; gap:7px; overflow-x:auto; padding:2px 2px 12px }
+    .summary-years button { flex:none; padding:8px 15px; background:#eef2fb; color:#47577c; font-size:13px; font-weight:700; border-radius:12px }
+    .summary-years button[aria-pressed=true] { background:var(--purple); color:white }
+    .summary-total { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; border-radius:14px; padding:13px; font-weight:800; font-size:14px }
+    .summary-total strong { margin-left:4px; font-size:19px; font-weight:800 }
+    .summary-total small, .summary-month small { display:block; margin-top:3px; font-size:12px; font-weight:600; line-height:1.6 }
+    .summary-types { margin-block:10px; display:grid; grid-template-columns:1fr 1fr; gap:5px 12px }
+    .summary-types>div { display:flex; justify-content:space-between; flex-wrap:wrap; padding:6px; font-size:12px; gap:4px; background:#f8faff; border-radius:8px }
+    .summary-types dd { font-weight:750 }
+    .summary-month { width:100%; display:grid; grid-template-columns:1fr auto 16px; align-items:center; gap:0 8px; text-align:left; font-size:15px; font-weight:800; padding:12px 5px; border-top:1px solid var(--line) }
+    .summary-month small { grid-column:1/-1; color:var(--soft) }
+    .summary-month:hover { background:#f8faff }
+    .summary-loss { width:100%; margin-top:12px; text-align:center; font-size:13px; table-layout:fixed }
+    .summary-loss :is(th,td) { height:36px; border-bottom:1px solid var(--line) }
+    .summary-loss button { color:#b52050; font-weight:800; background:#fff1f4; border-radius:9px; padding:5px 10px }
+    .summary-loss :is(thead,tfoot) { background:#f0f3ff; color:#344987; font-weight:800 }
+    .summary-empty { color:var(--soft); padding:16px 0; font-size:14px; text-align:center }
+    @media(max-width:880px) { .summary-cards { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+    @media(max-width:520px) {
+      .summary-cards { gap:8px; --icon:30px }
+      .summary-cards button { padding:12px 9px; font-size:13px; gap:6px }
+      .summary-cards button>svg { display:none }
+      .summary-body { padding:14px }
+      .summary-types { grid-template-columns:1fr }
+    }
 
     .report-main .months { scrollbar-width:thin; scrollbar-color:#cdd5f2 transparent; gap:10px }
     .report-main .months button { min-width:158px; max-width:none; background:#f8faff; border-color:var(--line); border-radius:14px }
-    .report-main .months.sales button { min-width:188px }
     .report-main .months button span { font-size:12px }
     .report-main .months button>span, .report-main .months button>div:first-child>span { font-size:14px; color:#344987 }
     .report-main .months button span span { font-size:11px }
@@ -177,10 +206,9 @@
       .metric-label { font-size:13px }
       .metric strong { font-size:25px }
       .metric small { font-size:13px }
-      .metric-note { font-size:11px }
       .report-box { padding:12px }
       .week-heading { gap:5px }
-      .week-heading h2, .report-heading>button:first-child { font-size:15px; gap:7px }
+      .report-heading>button:first-child { font-size:15px; gap:7px }
       .report-heading small { font-size:11px }
       .week-strip { margin:10px 0 }
       .step { display:none }
@@ -189,13 +217,12 @@
       .week-card>span { gap:3px }
       .week-card b { font-size:14px }
       .week-card .per-sow b { font-size:17px }
-      .year-weaned { font-size:13px; padding:9px 11px }
+      .week-card>strong { font-size:13px }
       .report .new-sow { width:46px; height:46px; bottom:12px; right:12px }
     }
     @media(max-width:390px) {
       .report-bar a svg, .week-heading button svg { display:none }
       .metric { padding:10px 8px }
-      .metric-note { font-size:10.5px }
       .metric-label { font-size:12px }
       .report-bar h1 { font-size:16px }
       .report-hero button { padding-inline:7px }
@@ -208,8 +235,6 @@
       .report-bar h1 { font-size:15px }
       .metric strong { font-size:22px }
       .fold { font-size:0 }
-      .metric-note { font-size:10px }
-      .week-heading h2 { font-size:14px }
     }
   </style>
 </head>
@@ -262,8 +287,7 @@
       projectId: "sungamfarm",
       storageBucket: "sungamfarm.firebasestorage.app",
       messagingSenderId: "811107235779",
-      appId: "1:811107235779:web:ea65a74d09c37ba2136f76",
-      databaseURL: "https://sungamfarm-default-rtdb.firebaseio.com"
+      appId: "1:811107235779:web:ea65a74d09c37ba2136f76"
     };
 
     if (!firebase.apps.length) firebase.initializeApp(fbInitConfig);
@@ -279,150 +303,6 @@
     const WEANING_PATH = 'farms/sungamfarm/weaning';
     const ACCIDENTS_PATH = 'farms/sungamfarm/accidents';
     const FEEDS_COLLECTION_PATH = 'farms/sungamfarm/feed_orders';
-
-    const TempTable = ({ shipment, onAvgCalculated }) => {
-      const [calcTemps, setCalcTemps] = useState(null);
-      const [loadingTemp, setLoadingTemp] = useState(true);
-
-      useEffect(() => {
-        if (!shipment || !shipment.date) {
-          setCalcTemps(null);
-          setLoadingTemp(false);
-          return;
-        }
-
-        const rtdb = firebase.database();
-        const stockDate = shipment.stockingDate && shipment.stockingDate !== '9999-99-99'
-          ? new Date(shipment.stockingDate)
-          : new Date(new Date(shipment.date).getTime() - (115 * 86400000)); 
-
-        const addDays = (date, days) => {
-          const d = new Date(date);
-          d.setDate(d.getDate() + days);
-          return d;
-        };
-
-        const pStart = addDays(stockDate, 10);
-        const pEnd = addDays(stockDate, 40);
-        const gStart = addDays(stockDate, 41);
-        const gEnd = addDays(stockDate, 80);
-        const fStart = addDays(stockDate, 81);
-        
-        const fEnd = new Date(shipment.date);
-        fEnd.setHours(23, 59, 59, 999);
-
-        const actualPEnd = new Date(Math.min(pEnd.getTime(), fEnd.getTime()));
-        const actualGEnd = new Date(Math.min(gEnd.getTime(), fEnd.getTime()));
-        const actualFEnd = fEnd;
-
-        const startTimeStr = pStart.getTime().toString();
-        const endTimeStr = fEnd.getTime().toString();
-
-        rtdb.ref('history_logs').orderByKey().startAt(startTimeStr).endAt(endTimeStr).once('value')
-          .then(snapshot => {
-            const logs = snapshot.val();
-            if (!logs) {
-              setCalcTemps(null);
-              setLoadingTemp(false);
-              if (onAvgCalculated) onAvgCalculated('-');
-              return;
-            }
-
-            let pSum = 0, pCount = 0;
-            let gSum = 0, gCount = 0;
-            let fSum = 0, fCount = 0;
-
-            const batchIds = shipment.batchIds || [];
-
-            Object.entries(logs).forEach(([timestampMs, zones]) => {
-              const logTime = Number(timestampMs);
-              if (logTime > fEnd.getTime()) return; 
-
-              Object.entries(zones).forEach(([zoneName, zoneData]) => {
-                if (!zoneData || !zoneData.temp || zoneData.temp === "--") return;
-                if (zoneName.includes('외부')) return;
-
-                const t = Number(zoneData.temp);
-                if (isNaN(t) || t < -10 || t > 50) return; 
-
-                let isTargetZone = false;
-                if (batchIds.length > 0) {
-                  isTargetZone = batchIds.some(bId => {
-                    const regex = new RegExp(`(^|[^0-9])${bId}배치`);
-                    return regex.test(zoneName);
-                  });
-                }
-
-                if (zoneName.includes('배치') && !isTargetZone) return;
-
-                if (isTargetZone || (!zoneName.includes('배치') && batchIds.length === 0)) {
-                  if (logTime >= pStart.getTime() && logTime <= actualPEnd.getTime()) {
-                    if (isTargetZone || zoneName.includes('이유') || zoneName.includes('자돈') || zoneName.includes('포유')) {
-                      pSum += t; pCount++;
-                    }
-                  } 
-                  else if (logTime >= gStart.getTime() && logTime <= actualGEnd.getTime()) {
-                    if (isTargetZone || zoneName.includes('육성') || zoneName.includes('비육')) {
-                      gSum += t; gCount++;
-                    }
-                  } 
-                  else if (logTime >= fStart.getTime() && logTime <= actualFEnd.getTime()) {
-                    if (isTargetZone || zoneName.includes('육성') || zoneName.includes('비육')) {
-                      fSum += t; fCount++;
-                    }
-                  }
-                }
-              });
-            });
-
-            const pigletTemp = pCount > 0 ? (pSum / pCount).toFixed(1) : null;
-            const growerTemp = gCount > 0 ? (gSum / gCount).toFixed(1) : null;
-            const finisherTemp = fCount > 0 ? (fSum / fCount).toFixed(1) : null;
-
-            setCalcTemps({ piglet: pigletTemp, grower: growerTemp, finisher: finisherTemp });
-            
-            let validSums = 0; let validCounts = 0;
-            if(pigletTemp) { validSums += parseFloat(pigletTemp); validCounts++; }
-            if(growerTemp) { validSums += parseFloat(growerTemp); validCounts++; }
-            if(finisherTemp) { validSums += parseFloat(finisherTemp); validCounts++; }
-            
-            if (onAvgCalculated) {
-              onAvgCalculated(validCounts > 0 ? (validSums / validCounts).toFixed(1) : '-');
-            }
-            setLoadingTemp(false);
-          })
-          .catch(err => {
-            console.error("온도 데이터 로드 실패:", err);
-            setLoadingTemp(false);
-            if (onAvgCalculated) onAvgCalculated('-');
-          });
-      }, [shipment, onAvgCalculated]);
-
-      if (loadingTemp) {
-        return <div className="text-center py-4 text-xs font-bold text-slate-400 animate-pulse">온도 데이터 조회 중...</div>;
-      }
-
-      if (!calcTemps) {
-        return <div className="text-center py-4 text-xs font-bold text-slate-400">데이터 없음 (센서 미설치 시점)</div>;
-      }
-
-      return (
-        <div className="grid grid-cols-3 gap-2 text-center text-xs font-bold text-slate-700">
-          <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-center">
-            <span className="block text-[10px] text-slate-400 mb-1">자돈 (30~60일)</span>
-            <span className="text-blue-600 font-black">{calcTemps.piglet || '-'}℃</span>
-          </div>
-          <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-center">
-            <span className="block text-[10px] text-slate-400 mb-1">육성 (61~100일)</span>
-            <span className="text-emerald-600 font-black">{calcTemps.grower || '-'}℃</span>
-          </div>
-          <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-center">
-            <span className="block text-[10px] text-slate-400 mb-1">비육 (101일~출하)</span>
-            <span className="text-rose-600 font-black">{calcTemps.finisher || '-'}℃</span>
-          </div>
-        </div>
-      );
-    };
 
     const reportIcons = {
       sow: <><path d="M5 7 4 3q4 0 6 2h4q2-2 6-2l-1 5q2 2 2 5a9 8 0 0 1-18 0q0-3 2-6Z"/><path d="M8 11h.01M16 11h.01"/><rect x="8" y="14" width="8" height="4" rx="2"/></>,
@@ -443,7 +323,7 @@
       </span>
     );
 
-    const Metric = ({ icon, label, value, unit, note, onClick }) => {
+    const Metric = ({ icon, label, value, unit, onClick }) => {
       const Tile = onClick ? 'button' : 'div';
       return (
         <Tile className="metric" onClick={onClick}>
@@ -453,7 +333,6 @@
           </span>
           <span className="metric-label">{label}</span>
           <strong>{value}{unit && <small>{unit}</small>}</strong>
-          <span className="metric-note">{note}</span>
         </Tile>
       );
     };
@@ -580,6 +459,117 @@
       </section>;
     };
 
+    const metricInfo = {
+      shipped: {label:'출하두수', icon:'truck', color:'bg-teal-50 text-teal-800'},
+      psy: {label:'PSY', icon:'psy', color:'bg-blue-50 text-blue-800', formula:'총 이유두수 ÷ 연평균 상시 모돈수'},
+      msy: {label:'MSY', icon:'msy', color:'bg-violet-50 text-violet-800', formula:'총 출하두수 ÷ 연평균 상시 모돈수'},
+      fcr: {label:'전체 FCR', icon:'feed', color:'bg-amber-50 text-amber-900', formula:'총 사료량(kg) ÷ 총 출하 생체중(kg)'}
+    };
+    const summaryInfo = {
+      weaning: {period:'연도별', title:'평균 복당 이유두수', icon:'week'},
+      feed: {period:'연도별', title:'사료 주문 요약', icon:'feed'},
+      sales: {period:'월별', title:'출하 정산', icon:'sales'},
+      loss: {period:'연도별', title:'폐사·도태 현황', icon:'loss'}
+    };
+    function SummaryDialog({name, notice, years, year, selectYear, onClose, children}) {
+      const ref = useRef(null);
+      const info = summaryInfo[name];
+      useEffect(() => { ref.current.showModal(); }, []);
+      return (
+        <dialog ref={ref} className="metric-years summary-dialog shadow-2xl" aria-labelledby="summary-title"
+          onClose={onClose} onClick={e => { if (e.target === e.currentTarget) ref.current.close(); }}>
+          <div className="summary-body">
+            <div className="flex items-center gap-2 mb-4">
+              <PopIcon name={info.icon} />
+              <h3 id="summary-title" className="flex-1 font-black text-base">{info.period} {info.title}</h3>
+              <button type="button" className="rounded-full bg-slate-100 p-2" aria-label="닫기" onClick={() => ref.current.close()}><X c="w-5 h-5" /></button>
+            </div>
+            {notice || <>
+              {name !== 'weaning' && (
+                <div className="summary-years" role="group" aria-label="조회 연도">
+                  {years.map(y => <button key={y} type="button" aria-pressed={year === y} onClick={() => selectYear(y)}>{y}년</button>)}
+                </div>
+              )}
+              {children}
+            </>}
+          </div>
+        </dialog>
+      );
+    }
+
+    const MetricYears = ({ metric, rows, today, start, rolling, notice, onClose }) => {
+      const dialog = useRef(null);
+      useEffect(() => { dialog.current.showModal(); }, []);
+      const info = metricInfo[metric];
+      const psy = metric === 'psy';
+      const perSow = psy || metric === 'msy';
+      const number = n => n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+      const detail = row => {
+        if (metric === 'shipped') return null;
+        if (metric === 'fcr') {
+          if (!row.liveKg || !row.feedKg) return !row.liveKg ? '출하 기록 없음' : '사료 기록 없음';
+          return <>{number(row.feedKg)}kg ÷ {number(row.liveKg)}kg
+            {row.estimatedHeads > 0 && <span className="block">체중 미입력 {number(row.estimatedHeads)}두에 115kg씩 적용</span>}</>;
+        }
+        if (psy && !row.weanRecords) return '이유 기록 없음';
+        if (!psy && !row.shipped && row.year !== rows[0].year) return '출하 기록 없음';
+        const heads = number(psy ? row.weaned : row.shipped);
+        if (!row.avgSows) return heads + '두 · 모돈수 미입력';
+        return <>{heads}두 ÷ {number(row.avgSows)}두 · {row.months ? row.months + '개월 평균' : '현재 모돈수'}</>;
+      };
+      const visible = notice ? rows.slice(0,1) : rows.filter((r,i) => {
+        if (!i) return true;
+        if (metric === 'shipped') return r.shipped > 0;
+        if (metric === 'fcr') return r.feedKg > 0 || r.shipped > 0;
+        return r.months > 0 || (psy ? r.weanRecords > 0 : r.shipped > 0);
+      });
+      return (
+        <dialog ref={dialog} className="metric-years shadow-2xl" aria-labelledby="metric-years-title"
+          onClose={onClose} onClick={e => { if (e.target === e.currentTarget) dialog.current.close(); }}>
+          <div>
+            <div className="flex items-center gap-3 mb-4">
+              <PopIcon name={info.icon} />
+              <h3 id="metric-years-title" className="text-lg font-black flex-1">연도별 {info.label}</h3>
+              <button type="button" aria-label="닫기" onClick={() => dialog.current.close()} className="bg-slate-100 rounded-full p-2.5">
+                <X c="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm font-bold text-slate-600 mb-3">{info.formula || '사육현황에 기록된 실제 출하만 집계합니다.'}</p>
+            {metric !== 'shipped' && (
+              <div className="bg-slate-800 text-white rounded-xl p-4 mb-4">
+                <div className="text-xs font-bold text-slate-200">최근 1년 · {start} ~ {today}</div>
+                {perSow ? <>
+                  <div className="mt-1 font-extrabold">{number(psy ? rolling.manualYearlyWeaned : rolling.yearlyShipped)}두 ÷ {number(rolling.avgSows)}두 = {rolling[metric]}두</div>
+                  <div className="text-xs text-slate-200 mt-1">
+                    모돈수 · {rolling.sowAverage.from} ~ {rolling.sowAverage.to} · {rolling.sowAverage.months ? rolling.sowAverage.months + '개월 평균' : '현재 모돈수'}
+                  </div>
+                  {!psy && <div className="text-xs text-slate-200 mt-1">{rolling.msySource} 기준</div>}
+                </> : <>
+                  <div className="mt-1 font-extrabold">최근 1년 전체 FCR {rolling.fcr ?? '—'}</div>
+                  <div className="text-xs text-slate-200 mt-1">{detail(rolling)}</div>
+                </>}
+              </div>
+            )}
+            <dl className="space-y-2">
+              {visible.map((row, i) => (
+                <div key={row.year} className={'grid grid-cols-[1fr_auto] items-center rounded-xl px-4 py-3 ' + (i === 0 ? info.color : 'bg-slate-50 text-slate-700')}>
+                  <dt className="font-extrabold">{row.year}년
+                    {!i && <span className="block text-xs font-semibold">{Number(today.slice(5,7))}월 {Number(today.slice(8))}일까지 누적</span>}
+                  </dt>
+                  <dd className="text-xl font-black">{row[metric] == null ? '—' : <>
+                    {metric === 'shipped' ? number(row.shipped) : row[metric]}
+                    {metric !== 'fcr' && <span className="text-sm ml-1">두</span>}
+                  </>}</dd>
+                  {metric !== 'shipped' && <dd className="col-span-2 mt-1 text-xs font-semibold">{detail(row)}</dd>}
+                </div>
+              ))}
+            </dl>
+            {notice}
+          </div>
+        </dialog>
+      );
+    };
+
     const App = () => {
       const [user, setUser] = useState(null);
       const [loading, setLoading] = useState(true);
@@ -588,12 +578,26 @@
       const [sowLoadError, setSowLoadError] = useState(false);
       const [weaningRecords, setWeaningRecords] = useState({});
       const [farmSettings, setFarmSettings] = useState({});
-      const [feedRecords, setFeedRecords] = useState([]);
+      const [today, setToday] = useState(() => FarmReads.localDay(new Date()));
+      useEffect(() => {
+        const refresh = () => setToday(FarmReads.localDay(new Date()));
+        const midnight = new Date(today + 'T00:00:00');
+        midnight.setDate(midnight.getDate() + 1);
+        const timer = setTimeout(refresh, Math.max(0, midnight.getTime() - Date.now()) + 100);
+        document.addEventListener('visibilitychange', refresh);
+        return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', refresh); };
+      }, [today]);
+      const oneYearAgo = new Date(today + 'T00:00:00');
+      oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
+      const oneYearAgoStr = FarmReads.localDay(oneYearAgo);
+      const annual = FarmReads.useLive(user, oneYearAgoStr, true, () =>
+        [SHIPMENTS_COLLECTION_PATH, SHIPMENT_SUMMARIES_PATH, FEEDS_COLLECTION_PATH]
+          .map(path => ReportOverview.annual(db.collection(path), oneYearAgoStr)));
+      const feedRecords = useMemo(() => (annual.snapshots[2]?.docs || [])
+        .map(doc => FeedWeights.normalizeOrder(doc.data())), [annual.snapshots]);
 
-
-      const mockFeedRecords = useMemo(() => {
-          const cy = new Date().getFullYear().toString();
-          if (cy !== '2026') return [];
+      // First-half 2026 Excel totals remain available in later years.
+      const importedFeed = useMemo(() => {
           const records = [];
           const hData = {
               '2026-01': { '젖돈': 44.19, '육성': 63.28, '후보돈': 1.0, '임신': 18.94, '포유': 6.05, '지대 1호': 0.65, '지대 2호': 2.2, '지대 3호': 3.5 },
@@ -611,15 +615,8 @@
           return records;
       }, []);
 
-      const allFeedRecords = useMemo(() => {
-          const realFiltered = feedRecords.filter(r => {
-               const dt = r.deliveryDate || r.receivingDate || r.date || '';
-               const ym = dt.substring(0, 7);
-               if (['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'].includes(ym)) return false; 
-               return true;
-          });
-          return [...realFiltered, ...mockFeedRecords];
-      }, [feedRecords, mockFeedRecords]);
+      const allFeedRecords = useMemo(() => ReportOverview.withImportedFeed(feedRecords, importedFeed),
+        [feedRecords, importedFeed]);
 
       const [alertMsg, setAlertMsg] = useState(null);
       const [toastMsg, setToastMsg] = useState(null);
@@ -636,27 +633,31 @@
       const [weaningForm, setWeaningForm] = useState({ date: '', sowCount: '', totalWeaned: '' });
       const [confirmWeaningDelete, setConfirmWeaningDelete] = useState(false);
       
-      const [showFormulaModal, setShowFormulaModal] = useState(false);
+      const [yearMetric, setYearMetric] = useState(null);
       const [showParityModal, setShowParityModal] = useState(false);
       const [showMonthlySowModal, setShowMonthlySowModal] = useState(false);
       const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+      const currentMonth = today.slice(0,7);
+      const selectedAverage = SowOverview.monthlyAverage(farmSettings.monthlySowCounts, currentMonth, selectedYear);
       
       const [showAddSow, setShowAddSow] = useState(false);
       const [newSow, setNewSow] = useState({ sowNo: '', parity: 0, currentStatus: '이유' });
 
       // 모달 상태변수
-      const [selectedShipment, setSelectedShipment] = useState(null);
-      const [modalAvgTemp, setModalAvgTemp] = useState('-');
       const [selectedFeedMonth, setSelectedFeedMonth] = useState(null);
       const [selectedSettlementMonth, setSelectedSettlementMonth] = useState(null);
       const [selectedMortalityDetail, setSelectedMortalityDetail] = useState(null);
 
-      // 아코디언 토글 상태변수
-      const [isFeedScheduleOpen, setIsFeedScheduleOpen] = useState(false);
+      const [summary, setSummary] = useState(null);
+      const [summaryYear, setSummaryYear] = useState(today.slice(0,4));
+      const [isWeeklyWeaningOpen, setIsWeeklyWeaningOpen] = useState(false);
       const [isFarrowingScheduleOpen, setIsFarrowingScheduleOpen] = useState(false);
-      const [isMortalityScheduleOpen, setIsMortalityScheduleOpen] = useState(false);
-      const [isShipmentScheduleOpen, setIsShipmentScheduleOpen] = useState(false);
-      const [isSettlementScheduleOpen, setIsSettlementScheduleOpen] = useState(false);
+      const isSettlementScheduleOpen = summary === 'sales';
+      const isMortalityScheduleOpen = summary === 'loss';
+      const openSummary = key => {
+        setSummaryYear(today.slice(0,4));
+        setSummary(key);
+      };
 
       const showToast = (msg) => { setToastMsg(msg); setTimeout(() => setToastMsg(null), 3000); };
       const showAlert = (msg) => setAlertMsg(msg);
@@ -674,11 +675,18 @@
         if (!user) return;
         const unsubs = [];
 
-        unsubs.push(db.collection(SOWS_COLLECTION_PATH).onSnapshot(s => {
-          const sowsData = s.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter(sow => sow.sowNo); 
+        const collection = db.collection(SOWS_COLLECTION_PATH);
+        const display = rows => {
+          const sowsData = rows.filter(sow => sow.sowNo);
           sowsData.sort((a, b) => String(a.sowNo || '').localeCompare(String(b.sowNo || '')));
           setSows(sowsData); setSowLoadError(false); setLoading(false);
-        }, e => { console.error(e); setSowLoadError(true); setLoading(false); }));
+        };
+        let stopRaw;
+        const stopOverview = SowOverview.watch(collection, rows => display(rows.map(SowOverview.forReport)), () => {
+          stopRaw = collection.onSnapshot(s => display(s.docs.map(doc => ({id:doc.id, ...doc.data()}))),
+            e => { console.error(e); setSowLoadError(true); setLoading(false); });
+        });
+        unsubs.push(() => { stopOverview(); stopRaw?.(); });
 
         unsubs.push(db.collection(WEANING_RECORDS_PATH).onSnapshot(s => {
           const records = {}; s.docs.forEach(doc => { records[doc.id] = doc.data(); });
@@ -688,8 +696,6 @@
         unsubs.push(db.collection(SETTINGS_PATH).doc('main').onSnapshot(doc => {
           if (doc.exists) setFarmSettings(doc.data());
         }));
-
-        unsubs.push(db.collection(FEEDS_COLLECTION_PATH).onSnapshot(s => setFeedRecords(s.docs.map(doc => FeedWeights.normalizeOrder(doc.data())))));
 
         return () => unsubs.forEach(unsub => unsub());
       }, [user]);
@@ -714,31 +720,36 @@
       const addDays = (dateStr, days) => { const d = parseValidDate(dateStr); if (!d) return ''; d.setDate(d.getDate() + days); return formatDate(d); };
       const subtractDays = (dateStr, days) => { const d = parseValidDate(dateStr); if (!d) return ''; d.setDate(d.getDate() - days); return formatDate(d); };
       const getMonday = (dateStr) => { const d = parseValidDate(dateStr); if (!d) return null; d.setDate(d.getDate() + (d.getDay() === 0 ? -6 : 1 - d.getDay())); return formatDate(d); };
-      const getDiffDays = (d1, d2) => { const t1=new Date(d1).getTime(), t2=new Date(d2).getTime(); return isNaN(t1)||isNaN(t2) ? 0 : Math.floor((t2-t1)/86400000); };
+
 
       const getStatusColor = (status) => {
         switch(status) { case '포유': return 'text-emerald-600 bg-emerald-50 border-emerald-200'; case '임신': return 'text-blue-600 bg-blue-50 border-blue-200'; case '재발': return 'text-rose-600 bg-rose-50 border-rose-200'; default: return 'text-slate-600 bg-slate-100 border-slate-200'; }
       };
 
-      const oneYearAgoStr = formatDate(new Date(new Date().setFullYear(new Date().getFullYear() - 1)));
-      const annual = FarmReads.useLive(user, oneYearAgoStr, true, () => [
-        db.collection(SHIPMENTS_COLLECTION_PATH).where('date','>=',oneYearAgoStr),
-        db.collection(SHIPMENT_SUMMARIES_PATH).where(firebase.firestore.FieldPath.documentId(),'>=',oneYearAgoStr)
+      const shipments = useMemo(() => (annual.snapshots[0]?.docs || []).map(d => d.data()), [annual.snapshots]);
+      // The feed report and FCR share past orders. Only FCR needs shipment weights.
+      const priorShipments = FarmReads.useLive(user, oneYearAgoStr, ['shipped','msy','fcr'].includes(yearMetric),
+        () => [db.collection(SHIPMENTS_COLLECTION_PATH).where('date', '<', oneYearAgoStr)]);
+      const priorFcr = FarmReads.useLive(user, oneYearAgoStr, yearMetric === 'fcr', () => [
+        db.collection(SHIPMENT_SUMMARIES_PATH).where(firebase.firestore.FieldPath.documentId(), '<', oneYearAgoStr)
       ]);
-      const older = FarmReads.useLive(user, oneYearAgoStr, isShipmentScheduleOpen, () => [
-        db.collection(SHIPMENTS_COLLECTION_PATH).where('date','<',oneYearAgoStr),
-        db.collection(SHIPMENT_SUMMARIES_PATH).where(firebase.firestore.FieldPath.documentId(),'<',oneYearAgoStr)
-      ]);
-      const shipments = useMemo(() => [annual.snapshots[0], older.snapshots[0]]
-        .flatMap(s => (s?.docs || []).map(d => d.data())), [annual.snapshots, older.snapshots]);
-      const shipmentSummaries = useMemo(() => Object.fromEntries([annual.snapshots[1], older.snapshots[1]]
-        .flatMap(s => (s?.docs || []).map(d => [d.id, d.data()]))), [annual.snapshots, older.snapshots]);
-      const needSettlement = annual.ready && annual.snapshots[0].docs.reduce((total, doc) =>
-        total + Number(doc.data().count || 0), 0) === 0;
+      const priorFeed = FarmReads.useLive(user, oneYearAgoStr, yearMetric === 'fcr' || summary === 'feed', () =>
+        ['date','deliveryDate','receivingDate'].map(field => db.collection(FEEDS_COLLECTION_PATH).where(field, '<', oneYearAgoStr)));
+      const historyNotice = yearMetric === 'psy' ? null :
+        priorShipments.notice || (yearMetric === 'fcr' && (priorFcr.notice || priorFeed.notice));
+      const feedHistory = useMemo(() => priorFeed.ready ? ReportOverview.withImportedFeed([
+        ...feedRecords.filter(r => (r.deliveryDate || r.receivingDate || r.date) >= oneYearAgoStr),
+        ...ReportOverview.previousOrders(priorFeed.snapshots, oneYearAgoStr).map(FeedWeights.normalizeOrder)
+      ], importedFeed) : allFeedRecords, [priorFeed.snapshots, feedRecords, importedFeed, oneYearAgoStr, allFeedRecords]);
+      const recent = useMemo(() => ReportOverview.periodFcr({
+        since:oneYearAgoStr, today, shipments, orders:allFeedRecords,
+        weights:Object.fromEntries((annual.snapshots[1]?.docs || []).map(doc => [doc.id, doc.data()]))
+      }), [oneYearAgoStr, today, shipments, allFeedRecords, annual.snapshots]);
+      const needSettlement = annual.ready && recent.shipped === 0;
       const settlement = FarmReads.useLive(user, 'settlement', isSettlementScheduleOpen || needSettlement,
         () => [db.collection('pig_onepass_batches')]);
       const onepassBatches = useMemo(() => (settlement.snapshots[0]?.docs || []).map(doc => doc.data()), [settlement.snapshots]);
-      const grower = FarmReads.useLive(user, 'grower', isMortalityScheduleOpen || isShipmentScheduleOpen,
+      const grower = FarmReads.useLive(user, 'grower', isMortalityScheduleOpen,
         () => [db.collection(GROWER_PATH)]);
       const mortality = FarmReads.useLive(user, 'mortality', isMortalityScheduleOpen,
         () => [db.collection(WEANING_PATH), db.collection(ACCIDENTS_PATH)]);
@@ -747,7 +758,6 @@
       const wBatches = useMemo(() => batches(mortality.snapshots[0]), [mortality.snapshots]);
       const accidents = useMemo(() => (mortality.snapshots[1]?.docs || []).map(doc => ({id:doc.id, ...doc.data()})), [mortality.snapshots]);
       const mortalityNotice = grower.notice || mortality.notice;
-      const shipmentNotice = annual.notice || older.notice || grower.notice;
       const metricsNotice = annual.notice || (needSettlement && settlement.notice);
 
       const filteredSows = useMemo(() => {
@@ -765,6 +775,7 @@
 
       const dashboardStats = useMemo(() => {
         const stats = {
+          ...recent,
           total: sows.filter(s => { const p = Number(s.parity)||0; return p >= 1 || (p === 0 && s.currentStatus === '임신'); }).length,
           status: { '이유': 0, '임신': 0, '포유': 0, '재발': 0 }, parity: {}
         };
@@ -778,62 +789,33 @@
         });
 
         let manualYearlyWeaned = 0;
-        Object.entries(weaningRecords).forEach(([d, v]) => { if (d >= oneYearAgoStr && v) manualYearlyWeaned += Number(v.totalWeaned || 0); });
-
-        let farmingStatusYearlyShipped = 0;
-        let yearlyWeightGainKg = 0; let yearlyTotalShippedWeight = 0; 
-
-        shipments.forEach(record => {
-          if (record && record.date && record.date >= oneYearAgoStr) {
-            const count = Number(record.count || 0);
-            farmingStatusYearlyShipped += count;
-            const summary = shipmentSummaries[record.date];
-            const avgWeight = summary && summary.avgWeight && !isNaN(Number(summary.avgWeight)) ? Number(summary.avgWeight) : 115;
-            yearlyTotalShippedWeight += (avgWeight * count);
-            yearlyWeightGainKg += (Math.max(0, avgWeight - 6) * count);
-          }
-        });
-
-        if (farmingStatusYearlyShipped === 0) {
-            onepassBatches.forEach(b => {
-                if (b.date && b.date >= oneYearAgoStr) {
-                    farmingStatusYearlyShipped += (b.headCount || 0);
-                    yearlyTotalShippedWeight += (b.liveWeight || 0); 
-                    const avgLw = b.headCount > 0 ? (b.liveWeight / b.headCount) : 115;
-                    yearlyWeightGainKg += (Math.max(0, avgLw - 6) * (b.headCount || 0));
-                }
-            });
+        for (const [day, record] of Object.entries(weaningRecords)) {
+          if (day >= oneYearAgoStr && day <= today) manualYearlyWeaned += Number(record?.totalWeaned || 0);
         }
-
-        let yearlyTotalFeedKg = 0; let yearlyMarketFeedKg = 0;  
-        allFeedRecords.forEach(record => {
-          const receiptDate = record.deliveryDate || record.receivingDate || record.date || '';
-          if (receiptDate >= oneYearAgoStr) {
-            const weightKg = (Number(record.quantity) || Number(record.amount) || Number(record.weight) || 0) * 1000; 
-            yearlyTotalFeedKg += weightKg;
-            const type = record.feedType || record.type || record.feedName || '기타';
-            if (type === '젖돈' || type === '육성') yearlyMarketFeedKg += weightKg;
-          }
-        });
-
-        const avgSows = farmSettings.avgSowCount > 0 ? farmSettings.avgSowCount : stats.total;
-        const autoShipped = Math.floor(manualYearlyWeaned * 0.95);
-        const yearlyShipped = farmingStatusYearlyShipped > 0 ? farmingStatusYearlyShipped : autoShipped;
-
+        const settledHeads = recent.shipped ? 0 : onepassBatches.reduce((sum,b) =>
+          b.date >= oneYearAgoStr && b.date <= today ? sum + Number(b.headCount || 0) : sum, 0);
+        stats.sowAverage = SowOverview.monthlyAverage(farmSettings.monthlySowCounts, currentMonth);
+        const avgSows = stats.sowAverage.average ?? stats.total;
+        const yearlyShipped = recent.shipped || settledHeads || Math.floor(manualYearlyWeaned * 0.95);
         stats.psy = avgSows > 0 ? (manualYearlyWeaned / avgSows).toFixed(1) : "0.0";
         stats.msy = avgSows > 0 ? (yearlyShipped / avgSows).toFixed(1) : "0.0";
-        stats.avgSows = avgSows; stats.manualYearlyWeaned = manualYearlyWeaned; stats.yearlyShipped = yearlyShipped;
-        stats.dbYearlyShipped = farmingStatusYearlyShipped; stats.autoShipped = autoShipped;
-        
-        stats.yearlyTotalFeedKg = yearlyTotalFeedKg; stats.yearlyMarketFeedKg = yearlyMarketFeedKg;
-        stats.yearlyWeightGainKg = yearlyWeightGainKg; stats.yearlyTotalShippedWeight = yearlyTotalShippedWeight;
-        
-        // 농장 전체 FCR 산식 변경 (총 사료량 / 총 출하체중)
-        stats.totalFcr = yearlyTotalShippedWeight > 0 ? (yearlyTotalFeedKg / yearlyTotalShippedWeight).toFixed(2) : "0.00";
-        stats.marketFcr = yearlyWeightGainKg > 0 ? (yearlyMarketFeedKg / yearlyWeightGainKg).toFixed(2) : "0.00";
-
+        stats.avgSows = avgSows;
+        stats.manualYearlyWeaned = manualYearlyWeaned;
+        stats.yearlyShipped = yearlyShipped;
+        stats.msySource = recent.shipped ? '실제 출하' : settledHeads ? '출하 정산' : '이유두수의 95% 추정';
         return stats;
-      }, [sows, weaningRecords, farmSettings, shipments, shipmentSummaries, allFeedRecords, onepassBatches, oneYearAgoStr]);
+      }, [sows, weaningRecords, farmSettings, recent, onepassBatches, oneYearAgoStr, today, currentMonth]);
+
+      const calendarYears = useMemo(() => {
+        const earlier = priorShipments.snapshots[0]?.docs.map(doc => doc.data()) || [];
+        const [oldWeights] = priorFcr.snapshots;
+        const weights = Object.fromEntries([...(oldWeights?.docs || []), ...(annual.snapshots[1]?.docs || [])]
+          .map(doc => [doc.id, doc.data()]));
+        return ReportOverview.calendarStats({today, shipments:[...shipments, ...earlier], weights, orders:feedHistory,
+          weaning:weaningRecords, monthlySows:farmSettings.monthlySowCounts || {}, currentSows:dashboardStats.total});
+      }, [priorShipments.snapshots, priorFcr.snapshots, annual.snapshots, today, shipments,
+          feedHistory, weaningRecords, farmSettings, dashboardStats.total]);
+      const thisYear = calendarYears[0];
 
       const monthlyActivityStats = useMemo(() => {
         const sm = {};
@@ -867,15 +849,14 @@
       };
 
       const monthlyFeedStats = useMemo(() => {
-        const cy = new Date().getFullYear().toString(); const stats = {};
-        for (let i = 1; i <= new Date().getMonth() + 1; i++) stats[`${cy}-${String(i).padStart(2,'0')}`] = { ym: `${cy}-${String(i).padStart(2,'0')}`, total: 0, types: {}, orders: [] };
-        
-        allFeedRecords.forEach(r => {
-          const dt = r.deliveryDate || r.receivingDate || r.date || ''; if (!dt.startsWith(cy)) return;
-          const ym = dt.substring(0, 7); 
+        const stats = {};
+        feedHistory.forEach(r => {
+          const dt = r.deliveryDate || r.receivingDate || r.date || '';
+          if (!/^\d{4}-(0[1-9]|1[0-2])-/.test(dt) || dt.slice(0,4) > today.slice(0,4)) return;
+          const ym = dt.substring(0, 7);
           let type = r.feedType || r.type || r.feedName || '기타 사료'; 
           const bulkBin = r.bulkBin || '';
-          const amt = Number(r.quantity) || Number(r.amount) || Number(r.weight) || Number(r.kg) || 0;
+          const amt = ReportOverview.feedKg(r) / 1000;
           
           if (!r.isMock && String(bulkBin).includes('지대') && !String(type).includes('첨가제')) {
             const num = String(bulkBin).match(/\d+/); 
@@ -883,14 +864,13 @@
           }
           
           if (!stats[ym]) stats[ym] = { ym, total: 0, types: {}, orders: [] };
-          stats[ym].total += amt; stats[ym].types[type] = (stats[ym].types[type] || 0) + amt; stats[ym].orders.push(r);
+          stats[ym].total += amt; stats[ym].types[type] = (stats[ym].types[type] || 0) + amt; stats[ym].orders.push({...r, quantity:amt, unit:'톤'});
         });
         Object.keys(stats).forEach(ym => stats[ym].orders.sort((a,b) => (b.deliveryDate||b.date||'').localeCompare(a.deliveryDate||a.date||'')));
         return Object.values(stats).sort((a, b) => b.ym.localeCompare(a.ym));
-      }, [allFeedRecords]);
+      }, [feedHistory, today]);
 
       const monthlyCategoryDeathStats = useMemo(() => {
-        const currentYear = new Date().getFullYear().toString();
         const stats = { '이유': {}, '육성': {} };
         ['이유', '육성'].forEach(cat => {
             for (let m = 1; m <= 12; m++) {
@@ -902,7 +882,7 @@
         accidents.forEach(acc => {
             if (!acc) return;
             const dateStr = acc.date || '';
-            if (dateStr && dateStr.startsWith(currentYear)) {
+            if (typeof dateStr === 'string' && dateStr.startsWith(summaryYear + '-') && dateStr.slice(0,10) <= today) {
                 const m = dateStr.substring(5, 7);
                 const count = Number(acc.count) || 0;
                 if (count <= 0) return;
@@ -922,7 +902,7 @@
                         const tAcc = new Date(dateStr).getTime();
                         const tStart = new Date(startDate).getTime();
                         
-                        if (!isNaN(tAcc) && !isNaN(tStart)) {
+                        if (!acc.archived && tAcc >= tStart) {
                             const diffDays = Math.floor((tAcc - tStart) / 86400000);
                             let age = diffDays;
                             
@@ -951,7 +931,7 @@
             }
         });
         return stats;
-      }, [accidents, wBatches, gBatches]);
+      }, [accidents, wBatches, gBatches, summaryYear, today]);
 
       const monthlyMortalityTotals = useMemo(() => Array.from({ length: 12 }, (_, i) => {
         const mm = String(i + 1).padStart(2, '0');
@@ -962,21 +942,21 @@
       const annualMortalityTotal = monthlyMortalityTotals.reduce((sum, row) => sum + row.total, 0);
 
       const monthlySettlementStats = useMemo(() => {
-        const cy = new Date().getFullYear().toString(); 
         const stats = {};
 
         onepassBatches.forEach(b => {
-          if (!b.date || !b.date.startsWith(cy)) return;
+          if (!/^\d{4}-(0[1-9]|1[0-2])-/.test(b.date) || b.date.slice(0,10) > today) return;
           const ym = b.date.substring(0, 7);
           if (!stats[ym]) stats[ym] = { ym, count: 0, revenue: 0, liveWeight: 0, topGradeCount: 0, gradeCount: 0, batches: [] };
-          stats[ym].count += (b.headCount || 0);
-          stats[ym].revenue += (b.realPrice !== undefined ? b.realPrice : (b.totalPrice || 0));
-          stats[ym].liveWeight += (b.liveWeight || 0);
+          stats[ym].count += Number(b.headCount || 0);
+          stats[ym].revenue += Number(b.realPrice ?? b.totalPrice ?? 0);
+          stats[ym].liveWeight += Number(b.liveWeight || 0);
           b.details?.forEach(d => { stats[ym].gradeCount++; if (d.grade === '1+' || d.grade === '1') stats[ym].topGradeCount++; });
           stats[ym].batches.push(b);
         });
 
-        if (cy === '2026') {
+        // The original Excel totals replace (not supplement) the first half of 2026.
+        if (today >= '2026-01-01') {
           const historicalData = {
             '2026-01': { count: 375, revenue: 162660014, weight: 42000, topRatio: 58.9 },
             '2026-02': { count: 302, revenue: 131215088, weight: 35662, topRatio: 57.3 },
@@ -987,6 +967,7 @@
           };
 
           Object.keys(historicalData).forEach(ym => {
+            if (ym > today.slice(0,7)) return;
             const data = historicalData[ym];
             stats[ym] = {
               ym: ym,
@@ -1006,48 +987,34 @@
           });
         }
         return Object.values(stats).sort((a, b) => b.ym.localeCompare(a.ym));
-      }, [onepassBatches]);
+      }, [onepassBatches, today]);
 
       const sortedWeaningRecords = useMemo(() => {
         return Object.entries(weaningRecords)
           .filter(([_, data]) => Boolean(data))
-          .map(([date, data]) => ({ date, ...data }))
+          .map(([date, data]) => ({ ...data, date }))
           .sort((a, b) => String((b || {}).date || '').localeCompare(String((a || {}).date || '')));
       }, [weaningRecords]);
 
-      const groupedShipments = useMemo(() => {
-        const grps = {};
-        shipments.forEach(s => {
-          if (!s.date) return;
-          if (!grps[s.date]) grps[s.date] = { date: s.date, totalCount: 0, sumAgeWeight: 0, validAgeCount: 0, isExpected: false, stockingDate: '9999-99-99', batchIds: new Set() };
-          const c = Number(s.count) || 0; grps[s.date].totalCount += c;
-          let rDate = s.stockingDate || '';
-          if (!rDate && s.batchId) { const b = gBatches.find(x => x.id === s.batchId); if(b) rDate = b.penDates?.[s.penIndex] || b.weaningDate || b.date; }
-          if (rDate && rDate < grps[s.date].stockingDate) grps[s.date].stockingDate = rDate;
-          if (s.batchId) grps[s.date].batchIds.add(s.batchId);
-          if (rDate) { const a = getDiffDays(rDate, s.date) + 20; if (a > 0) { grps[s.date].sumAgeWeight += a * c; grps[s.date].validAgeCount += c; } }
-        });
-        gBatches.forEach(b => {
-          b.pendingShipments?.forEach(ps => {
-            if (!ps.date) return;
-            if (!grps[ps.date]) grps[ps.date] = { date: ps.date, totalCount: 0, sumAgeWeight: 0, validAgeCount: 0, isExpected: true, stockingDate: '9999-99-99', batchIds: new Set() };
-            else grps[ps.date].isExpected = true;
-            ps.items?.forEach(item => {
-              const c = Number(item.count) || 0; const pIdx = item.pIdx || 0; const pd = b.penDates?.[pIdx] || b.weaningDate || b.date;
-              grps[ps.date].totalCount += c;
-              if (pd && pd < grps[ps.date].stockingDate) grps[ps.date].stockingDate = pd;
-              grps[ps.date].batchIds.add(b.id);
-              if (pd) { const a = getDiffDays(pd, ps.date) + 20; if (a > 0) { grps[ps.date].sumAgeWeight += a * c; grps[ps.date].validAgeCount += c; } }
-            });
-          });
-        });
-        const todayStr = formatDate(new Date());
-        return Object.values(grps).map(g => ({
-          date: g.date, count: g.totalCount, age: g.validAgeCount > 0 ? Math.round(g.sumAgeWeight / g.validAgeCount) : '-',
-          weight: shipmentSummaries[g.date]?.avgWeight || '-', isExpected: g.date > todayStr || g.isExpected,
-          stockingDate: g.stockingDate !== '9999-99-99' ? g.stockingDate : null, batchIds: Array.from(g.batchIds)
-        })).sort((a, b) => b.date.localeCompare(a.date));
-      }, [shipments, gBatches, shipmentSummaries]);
+      const weaningYears = useMemo(() => ReportOverview.weaningByYear(sortedWeaningRecords,today), [sortedWeaningRecords,today]);
+      const summaryNotice = summary === 'feed' ? annual.notice || priorFeed.notice :
+        summary === 'sales' ? settlement.notice : summary === 'loss' ? mortalityNotice : null;
+      const summaryYears = useMemo(() => {
+        const dates = summary === 'loss' ? accidents.map(r => r.date) :
+          (summary === 'feed' ? monthlyFeedStats : monthlySettlementStats).map(r => r.ym);
+        const years = new Set([today.slice(0,4)]);
+        for (const date of dates) {
+          if (typeof date === 'string' && /^\d{4}-/.test(date) && date <= today) years.add(date.slice(0,4));
+        }
+        return [...years].sort().reverse();
+      },[today, summary, accidents, monthlyFeedStats, monthlySettlementStats]);
+      const feedMonths = monthlyFeedStats.filter(m => m.ym.startsWith(summaryYear));
+      const salesMonths = monthlySettlementStats.filter(m => m.ym.startsWith(summaryYear));
+      const feedTotals = {};
+      for (const month of feedMonths) for (const [type,tons] of Object.entries(month.types)) {
+        const label = getMonthlyFeedLabel(type);
+        feedTotals[label] = (feedTotals[label] || 0) + tons;
+      }
 
       const openAllList = () => { setListFilter(null); setSearchQuery(''); setShowSowListModal(true); };
       const openFilteredList = (type, value) => { setListFilter({ type, value }); setSearchQuery(''); setShowSowListModal(true); };
@@ -1073,14 +1040,11 @@
           .catch(err => { console.error(err); showAlert("삭제 중 오류가 발생했습니다."); });
       };
 
-      const handleSaveSetting = (key, value) => {
-        db.collection(SETTINGS_PATH).doc('main').set({ [key]: Number(value), updatedAt: new Date().toISOString() }, { merge: true })
-          .then(() => showToast("설정이 저장되었습니다."));
-      };
-
       const handleSaveMonthlySowCount = (ym, val) => {
-        const numVal = Number(val);
-        db.collection(SETTINGS_PATH).doc('main').set({ monthlySowCounts: { [ym]: numVal > 0 ? numVal : null } }, { merge: true });
+        const count = Number(val);
+        if (val && (!Number.isSafeInteger(count) || count < 0)) return;
+        db.collection(SETTINGS_PATH).doc('main').set({ monthlySowCounts: { [ym]: count || null } }, { merge: true })
+          .catch(err => showAlert('월말 모돈수 저장 실패 · ' + err.message));
       };
 
       const handleAddSow = (e) => {
@@ -1146,7 +1110,7 @@
         const totals = monthlyMortalityTotals.map(row => ({ '월': `${row.month}월`, '이유(두)': row.weaning, '육성(두)': row.grower, '합계(두)': row.total }));
         totals.push({ '월': '연간 누계', '이유(두)': monthlyMortalityTotals.reduce((sum, row) => sum + row.weaning, 0), '육성(두)': monthlyMortalityTotals.reduce((sum, row) => sum + row.grower, 0), '합계(두)': annualMortalityTotal });
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(totals), "월별합계");
-        XLSX.writeFile(wb, `성암농장_월간폐사도태.xlsx`); showToast("다운로드 완료");
+        XLSX.writeFile(wb, `성암농장_${summaryYear}년_월간폐사도태.xlsx`); showToast("다운로드 완료");
       };
 
       if (loading) return <div className="flex items-center justify-center h-screen bg-slate-50"><p className="text-lg font-bold text-slate-500 animate-pulse">데이터베이스 연결 중...</p></div>;
@@ -1199,60 +1163,51 @@
             {sows.length > 0 && metricsNotice}
             {sows.length > 0 && !metricsNotice && (
               <section className="metrics" aria-label="주요 생산성 지표">
-                <Metric icon="sow" label="연평균 상시 모돈수" value={dashboardStats.avgSows} unit="두"
-                  note={farmSettings.avgSowCount > 0 ? '월말 기록 및 평균' : '현재 모돈수 기준'} onClick={() => setShowMonthlySowModal(true)} />
-                <Metric icon="truck" label="최근 1년 출하두수" value={dashboardStats.yearlyShipped.toLocaleString()} unit="두"
-                  note={dashboardStats.dbYearlyShipped > 0 ? '실제 출하 기준' : '이유두수 기준 추정'} />
-                <Metric icon="psy" label="현재 PSY" value={dashboardStats.psy} unit="두" note="수기 이유두수" onClick={() => setShowFormulaModal(true)} />
-                <Metric icon="msy" label="현재 MSY" value={dashboardStats.msy} unit="두" note="최근 출하량 기준" onClick={() => setShowFormulaModal(true)} />
-                <Metric icon="feed" label="농장 전체 FCR" value={dashboardStats.totalFcr} note="번식돈 사료 포함" onClick={() => setShowFormulaModal(true)} />
+                <Metric icon="sow" label="최근 12개월 평균 모돈수" value={dashboardStats.avgSows} unit="두"
+                  onClick={() => setShowMonthlySowModal(true)} />
+                <Metric icon="truck" label={thisYear.year + '년 출하두수'} value={thisYear.shipped.toLocaleString('ko-KR')} unit="두"
+                  onClick={() => setYearMetric('shipped')} />
+                <Metric icon="psy" label="최근 1년 PSY" value={dashboardStats.psy} unit="두" onClick={() => setYearMetric('psy')} />
+                <Metric icon="msy" label="최근 1년 MSY" value={dashboardStats.msy} unit="두" onClick={() => setYearMetric('msy')} />
+                <Metric icon="feed" label="최근 1년 전체 FCR" value={dashboardStats.fcr ?? '—'} onClick={() => setYearMetric('fcr')} />
               </section>
             )}
             <SowProductivityPanel sows={sows} error={sowLoadError} />
             {sows.length > 0 ? (
               <div className="report-stack">
-                <section className="report-box weeks">
-                  <div className="week-heading">
-                    <h2><PopIcon name="week" />주간 이유 성적</h2>
-                    <button className="add-week" onClick={() => openWeaningModal()}><Plus c="w-4 h-4" />추가</button>
-                    <button className="export" onClick={downloadWeaningExcel}><Download c="w-4 h-4" />엑셀</button>
-                  </div>
-                  <WeekStrip>
-                    {sortedWeaningRecords.length === 0 ? <div className="empty-week">직접 기록된 이유 성적이 없습니다.</div> : sortedWeaningRecords.map(stat => {
-                      const st = stat || {};
-                      const weanedPerSow = (st.sowCount && st.sowCount > 0) ? (st.totalWeaned / st.sowCount).toFixed(1) : '0.0';
-                      return (
-                        <button key={st.date} type="button" onClick={() => openWeaningModal(st)} className="week-card">
-                          <strong>{(st.date||"").substring(5).replace("-","/")} 이유</strong>
-                          <span>모돈<b>{st.sowCount||0}<small>복</small></b></span>
-                          <span>총 이유<b>{st.totalWeaned||0}<small>두</small></b></span>
-                          <span className="per-sow">복당<b>{weanedPerSow}<small>두</small></b></span>
-                        </button>
-                      );
-                    })}
-                  </WeekStrip>
-                  {(() => {
-                    const currentYearStr = new Date().getFullYear().toString();
-                    let yearlyTotalWeaned = 0;
-                    let yearlyTotalSows = 0;
-                    sortedWeaningRecords.forEach(r => {
-                        if (r.date && r.date.startsWith(currentYearStr)) {
-                            yearlyTotalWeaned += Number(r.totalWeaned || 0);
-                            yearlyTotalSows += Number(r.sowCount || 0);
-                        }
-                    });
-                    const yearlyAvgWeanedPerSow = yearlyTotalSows > 0 ? (yearlyTotalWeaned / yearlyTotalSows).toFixed(1) : '0.0';
-                    
-                    if (sortedWeaningRecords.length > 0) {
+                <section className="report-box">
+                  <ReportHeading icon="week" title="주간 이유 성적" controls="weekly-weaning-content"
+                    expanded={isWeeklyWeaningOpen} onToggle={() => setIsWeeklyWeaningOpen(open => !open)} />
+                  <div id="weekly-weaning-content" hidden={!isWeeklyWeaningOpen}>
+                    <div className="week-heading">
+                      <button type="button" className="add-week" onClick={() => openWeaningModal()}><Plus c="w-4 h-4" />추가</button>
+                      <button type="button" className="export" onClick={downloadWeaningExcel}><Download c="w-4 h-4" />엑셀</button>
+                    </div>
+                    {isWeeklyWeaningOpen && <WeekStrip>
+                      {sortedWeaningRecords.length === 0 ? <div className="empty-week">직접 기록된 이유 성적이 없습니다.</div> : sortedWeaningRecords.map(stat => {
+                        const st = stat || {};
+                        const weanedPerSow = (st.sowCount && st.sowCount > 0) ? (st.totalWeaned / st.sowCount).toFixed(1) : '0.0';
                         return (
-                            <div className="year-weaned">
-                              올해 평균 복당 이유두수
-                              <strong>{yearlyAvgWeanedPerSow}<small>두</small></strong>
-                            </div>
+                          <button key={st.date} type="button" onClick={() => openWeaningModal(st)} className="week-card">
+                            <strong>{String(st.date || '').replace(/-/g,'/')}</strong>
+                            <span>모돈<b>{st.sowCount||0}<small>복</small></b></span>
+                            <span>총 이유<b>{st.totalWeaned||0}<small>두</small></b></span>
+                            <span className="per-sow">복당<b>{weanedPerSow}<small>두</small></b></span>
+                          </button>
                         );
-                    }
-                    return null;
-                  })()}
+                      })}
+                    </WeekStrip>}
+                  </div>
+                </section>
+
+                <section className="summary-cards" aria-label="성적 상세 보고서">
+                  {Object.entries(summaryInfo).map(([key,info]) => (
+                    <button key={key} type="button" onClick={() => openSummary(key)} aria-haspopup="dialog" className="report-box">
+                      <PopIcon name={info.icon} />
+                      <span><small>{info.period}</small>{info.title}</span>
+                      <ChevronRight c="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
+                  ))}
                 </section>
 
                 {/* 월별 교배 및 분만 실적 (Accordion) */}
@@ -1277,137 +1232,6 @@
                   )}
                 </section>
 
-                {/* 사료량 연동 대시보드 (Accordion) */}
-                <section className="report-box">
-                  <ReportHeading icon="feed" title="올해 월별 사료 주문 요약" hint="사료 발주 연동 · 월별 입고 내역"
-                    expanded={isFeedScheduleOpen} onToggle={() => setIsFeedScheduleOpen(!isFeedScheduleOpen)} />
-                  {isFeedScheduleOpen && (
-                    <div className="flex overflow-x-auto gap-2 pb-2 snap-x months animate-[slideUp_0.2s_ease-out]">
-                      {monthlyFeedStats.length === 0 ? <div className="w-full text-center py-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs font-bold text-slate-400">올해 기록된 사료 데이터가 없습니다.</div> : monthlyFeedStats.map(stat => {
-                        const [yyyy, mm] = stat.ym.split('-');
-                        const typesArr = Object.entries(stat.types).sort((a, b) =>
-                          getMonthlyFeedRank(a[0]) - getMonthlyFeedRank(b[0]) || a[0].localeCompare(b[0], 'ko'));
-                        return (
-                          <button key={stat.ym} type="button" onClick={() => setSelectedFeedMonth(stat)} className="min-w-[145px] bg-slate-50 border border-slate-200 hover:border-amber-400 hover:bg-amber-50/20 rounded-xl p-3 flex flex-col justify-between relative shadow-sm snap-start shrink-0 cursor-pointer transition-all active:scale-95 group outline-none appearance-none text-left">
-                            <div className="flex justify-between items-center mb-2 w-full"><span className="text-[11px] font-black text-slate-500 group-hover:text-amber-700">{yyyy}년 {parseInt(mm)}월</span><TableIcon c="w-3.5 h-3.5 text-slate-300 group-hover:text-amber-500" /></div>
-                            <div className="flex flex-col gap-1.5 flex-1 w-full">
-                              {typesArr.length === 0 ? <span className="text-[10px] text-slate-400 text-center py-2 flex-1">주문내역 없음</span> : typesArr.map(([type, amount]) => (
-                                <div key={type} className="flex justify-between items-center bg-white px-1.5 py-1 rounded border border-slate-100"><span className="text-[10px] font-bold text-slate-600 truncate mr-2">{getMonthlyFeedLabel(type)}</span><span className="text-[11px] font-black text-slate-800 whitespace-nowrap">{formatFeedTons(amount)} <span className="text-[9px] font-normal text-slate-400">톤</span></span></div>
-                              ))}
-                            </div>
-                            <div className="border-t border-slate-200 mt-2.5 pt-1.5 flex justify-between items-center w-full"><span className="text-[10px] font-black text-amber-600">총합계</span><span className="text-[13px] font-black text-amber-700">{formatFeedTons(stat.total)} <span className="text-[9px] font-normal text-amber-500">톤</span></span></div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
-
-                {/* 올해 월별 출하 정산 요약 (Accordion) */}
-                <section className="report-box">
-                  <ReportHeading icon="sales" title="올해 월별 출하 정산 요약" hint="원패스 연동 · 월별 정산 내역"
-                    expanded={isSettlementScheduleOpen} onToggle={() => setIsSettlementScheduleOpen(!isSettlementScheduleOpen)} />
-                  {isSettlementScheduleOpen && settlement.notice}
-                  {isSettlementScheduleOpen && settlement.ready && (
-                    <div className="flex overflow-x-auto gap-2 pb-2 snap-x months sales animate-[slideUp_0.2s_ease-out]">
-                      {monthlySettlementStats.length === 0 ? <div className="w-full text-center py-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs font-bold text-slate-400">등록된 출하 정산 데이터가 없습니다.</div> : monthlySettlementStats.map((stat) => {
-                        const [yyyy, mm] = stat.ym.split('-');
-                        return (
-                          <button key={stat.ym} type="button" onClick={() => setSelectedSettlementMonth(stat)} className="min-w-[145px] max-w-[145px] bg-white border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/20 rounded-xl p-3 flex flex-col justify-between relative shadow-sm snap-start shrink-0 cursor-pointer transition-all active:scale-95 group text-left outline-none appearance-none">
-                            <div className="flex justify-between items-center mb-2 w-full"><span className="text-[11px] font-black text-slate-500 group-hover:text-emerald-700">{yyyy}년 {parseInt(mm)}월</span><TableIcon c="w-3.5 h-3.5 text-slate-300 group-hover:text-emerald-500" /></div>
-                            <div className="flex flex-col gap-1 flex-1 w-full">
-                              <div className="flex justify-between items-center bg-slate-50 px-1.5 py-1 rounded w-full"><span className="text-[10px] font-bold text-slate-500">출하두수</span><span className="text-[11px] font-black text-slate-800">{stat.count.toLocaleString()}두</span></div>
-                              <div className="flex justify-between items-center bg-slate-50 px-1.5 py-1 rounded w-full"><span className="text-[10px] font-bold text-slate-500">총 생체중</span><span className="text-[11px] font-black text-indigo-700">{stat.liveWeight.toLocaleString()}kg</span></div>
-                            </div>
-                            <div className="border-t border-slate-200 mt-2.5 pt-1.5 flex justify-between items-center w-full"><span className="text-[10px] font-black text-emerald-600">예상 매출</span><span className="text-[11px] font-black text-emerald-700">{Math.round(stat.revenue).toLocaleString()} <span className="text-[9px] font-normal">원</span></span></div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {isSettlementScheduleOpen && monthlySettlementStats.length > 0 && (
-                    <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-xl p-3 flex justify-between items-center shadow-sm animate-[slideUp_0.2s_ease-out]">
-                      <span className="text-xs font-black text-emerald-700">올해 누적 총 매출액</span>
-                      <span className="text-lg font-black text-emerald-800 tracking-tight">
-                        {Math.round(monthlySettlementStats.reduce((sum, stat) => sum + stat.revenue, 0)).toLocaleString()} <span className="text-xs font-bold">원</span>
-                      </span>
-                    </div>
-                  )}
-                </section>
-
-                {/* 올해 사육단계별 월간 폐사/도태 현황 그리드 (Accordion) */}
-                <section className="report-box">
-                  <ReportHeading icon="loss" title="올해 월별 폐사·도태 현황" hint="이유·육성 두수를 누르면 일령별 기록이 열립니다"
-                    expanded={isMortalityScheduleOpen} onToggle={() => setIsMortalityScheduleOpen(!isMortalityScheduleOpen)}>
-                    {isMortalityScheduleOpen && !mortalityNotice && <button className="export" onClick={downloadMortalityExcel}><Download c="w-4 h-4" />엑셀</button>}
-                  </ReportHeading>
-                  {isMortalityScheduleOpen && mortalityNotice}
-                  {isMortalityScheduleOpen && !mortalityNotice && (
-                    <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-inner months animate-[slideUp_0.2s_ease-out]">
-                      <table className="w-full text-xs font-mono border-collapse excel-table text-slate-700 min-w-[900px]">
-                        <thead>
-                          <tr className="bg-slate-100 text-slate-500 font-bold text-center">
-                            <th className="p-2 border-b border-slate-200 w-28">사육 구분</th>
-                            {Array.from({length: 12}, (_, i) => <th key={i} className="p-2 border-b border-slate-200">{i + 1}월</th>)}
-                            <th className="p-2 border-b border-slate-200 w-28 bg-slate-100">연간 누계</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {['이유', '육성'].map(cat => {
-                            let catTotalSum = 0;
-                            return (
-                              <tr key={cat} className="hover:bg-slate-50/50 transition-colors">
-                                <td className="p-3.5 font-black text-center bg-slate-50/50 text-slate-700 border-r border-slate-200 text-sm">{cat}</td>
-                                {Array.from({length: 12}, (_, i) => {
-                                  const mm = String(i + 1).padStart(2, '0'); 
-                                  const mData = monthlyCategoryDeathStats[cat][mm] || { total: 0, details: {} };
-                                  catTotalSum += mData.total; 
-                                  const hasLoss = mData.total > 0;
-                                  return (
-                                    <td key={i} onClick={() => { if (hasLoss) setSelectedMortalityDetail({ category: cat, monthLabel: `${i + 1}월`, details: mData.details, total: mData.total }); }} className={`p-2.5 text-center cursor-pointer transition-colors select-none ${hasLoss ? 'bg-rose-50/80 font-bold text-rose-750 hover:bg-rose-100' : 'text-slate-400 hover:bg-slate-100'}`}>
-                                      {hasLoss ? <span>{mData.total} 두</span> : "-"}
-                                    </td>
-                                  );
-                                })}
-                                <td className={`p-2.5 text-center font-black border-l border-slate-200 ${catTotalSum > 0 ? 'bg-rose-50/30 text-rose-800' : 'bg-slate-50/30 text-slate-400'}`}>{catTotalSum > 0 ? `${catTotalSum} 두` : "-"}</td>
-                              </tr>
-                            );
-                          })}
-                          <tr className="bg-amber-50 font-black text-amber-900 border-t-2 border-amber-200">
-                            <td className="p-3.5 text-center border-r border-amber-200">합계 (이유+육성)</td>
-                            {monthlyMortalityTotals.map(row => (
-                              <td key={row.month} className="p-2.5 text-center">{row.total} 두</td>
-                            ))}
-                            <td className="p-2.5 text-center border-l border-amber-200">{annualMortalityTotal} 두</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </section>
-
-                {/* 출하 기록 및 예정 (Accordion) */}
-                <section className="report-box">
-                  <ReportHeading icon="truck" title="출하 기록 및 예정" hint="사육현황 연동"
-                    expanded={isShipmentScheduleOpen} onToggle={() => setIsShipmentScheduleOpen(!isShipmentScheduleOpen)} />
-                  {isShipmentScheduleOpen && shipmentNotice}
-                  {isShipmentScheduleOpen && !shipmentNotice && (
-                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-60 overflow-y-auto shipment-grid pb-2 animate-[slideUp_0.2s_ease-out]">
-                      {groupedShipments.length === 0 ? <div className="col-span-full text-center py-6 bg-slate-50 rounded-xl text-xs font-bold text-slate-400">등록된 출하 기록이 없습니다.</div> : groupedShipments.map((record, idx) => {
-                        const isExpected = record.isExpected;
-                        return (
-                          <button key={idx} type="button" onClick={() => { setSelectedShipment(record); setModalAvgTemp('-'); }} className={`bg-white p-1 rounded-xl border ${isExpected ? 'border-rose-100 hover:border-rose-300' : 'border-emerald-100 hover:border-emerald-350'} shadow-sm cursor-pointer active:scale-95 transition-all flex flex-col items-center justify-center relative overflow-hidden text-left outline-none w-full appearance-none`}>
-                            <div className={`w-full flex flex-col items-center py-2 rounded-lg border ${isExpected ? 'bg-rose-50 border-rose-100' : 'bg-emerald-50 border-emerald-100'}`}>
-                              <span className={`text-[10px] font-black leading-none mb-1.5 ${isExpected ? 'text-rose-600' : 'text-emerald-600'}`}>{isExpected ? '예정' : '완료'}</span>
-                              <span className="text-[11px] font-black text-slate-800 leading-none tracking-tighter">{record.date ? record.date.substring(5).replace('-', '/') : '-'}</span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
-
               </div>
             ) : (
               <div className="text-center py-20">
@@ -1418,7 +1242,84 @@
             )}
           </main>
 
-          {}
+          {summary && !selectedFeedMonth && !selectedSettlementMonth && !selectedMortalityDetail && (
+            <SummaryDialog name={summary} notice={summaryNotice} years={summaryYears} year={summaryYear}
+              selectYear={setSummaryYear} onClose={() => setSummary(null)}>
+              {summary === 'weaning' && <>
+                <p className="text-sm font-bold text-slate-600 mb-3">총 이유두수 ÷ 총 이유복수</p>
+                {!weaningYears.length && <p className="summary-empty">집계할 이유 기록이 없습니다.</p>}
+                {weaningYears.map(row => (
+                  <div key={row.year} className="summary-total bg-indigo-50 text-indigo-900 mb-2">
+                    <span>{row.year}년{row.year === today.slice(0,4) && ' 누적'}
+                      <small>{row.heads.toLocaleString()}두 ÷ {row.litters.toLocaleString()}복</small>
+                    </span>
+                    <strong>{row.average}두</strong>
+                  </div>
+                ))}
+              </>}
+              {summary === 'feed' && <>
+                <div className="summary-total bg-amber-50 text-amber-900">
+                  <span>{summaryYear}년 주문량<small>입고일 기준</small></span>
+                  <strong>{formatFeedTons(feedMonths.reduce((sum,m) => sum + m.total, 0))}톤</strong>
+                </div>
+                <dl className="summary-types">
+                  {Object.entries(feedTotals).sort(([a],[b]) => getMonthlyFeedRank(a) - getMonthlyFeedRank(b) || a.localeCompare(b,'ko')).map(([type,tons]) =>
+                    <div key={type}><dt>{type}</dt><dd>{formatFeedTons(tons)}톤</dd></div>)}
+                </dl>
+                {!feedMonths.length && <p className="summary-empty">해당 연도의 사료 주문 기록이 없습니다.</p>}
+                {feedMonths.map(m => (
+                  <button type="button" key={m.ym} className="summary-month" onClick={() => setSelectedFeedMonth(m)}>
+                    <span>{Number(m.ym.slice(5))}월</span>
+                    <b>{formatFeedTons(m.total)}톤</b><ChevronRight c="w-4 h-4" />
+                    <small>{Object.entries(m.types).sort(([a],[b]) => getMonthlyFeedRank(a)-getMonthlyFeedRank(b))
+                      .map(([type,tons]) => getMonthlyFeedLabel(type) + ' ' + formatFeedTons(tons) + '톤').join(' · ')}</small>
+                  </button>
+                ))}
+              </>}
+              {summary === 'sales' && <>
+                <div className="summary-total bg-emerald-50 text-emerald-900 mb-3">
+                  <span>{summaryYear}년 정산액<small>{salesMonths.reduce((n,m) => n + m.count, 0).toLocaleString()}두</small></span>
+                  <strong>{Math.round(salesMonths.reduce((sum,m) => sum + m.revenue,0)).toLocaleString()}원</strong>
+                </div>
+                {!salesMonths.length && <p className="summary-empty">해당 연도의 정산 기록이 없습니다.</p>}
+                {salesMonths.map(m => (
+                  <button type="button" key={m.ym} className="summary-month" onClick={() => setSelectedSettlementMonth(m)}>
+                    <span>{Number(m.ym.slice(5))}월</span>
+                    <b>{Math.round(m.revenue).toLocaleString()}원</b><ChevronRight c="w-4 h-4" />
+                    <small>출하 {m.count.toLocaleString()}두 · 총 생체중 {m.liveWeight.toLocaleString()}kg</small>
+                  </button>
+                ))}
+              </>}
+              {summary === 'loss' && <>
+                <div className="summary-total bg-rose-50 text-rose-900">
+                  <span>{summaryYear}년 합계 <strong>{annualMortalityTotal.toLocaleString()}두</strong></span>
+                  <button type="button" disabled={!annualMortalityTotal} className="export disabled:opacity-50" onClick={downloadMortalityExcel}><Download c="w-4 h-4" />엑셀</button>
+                </div>
+                <table className="summary-loss" aria-label={summaryYear + '년 월별 폐사·도태 두수'}>
+                  <thead><tr><th>월</th><th>이유</th><th>육성</th><th>합계</th></tr></thead>
+                  <tbody>{monthlyMortalityTotals.map(r => (
+                    <tr key={r.month}>
+                      <th scope="row">{r.month}월</th>
+                      {['이유','육성'].map(category => {
+                        const m = monthlyCategoryDeathStats[category][String(r.month).padStart(2,'0')];
+                        const monthLabel = summaryYear + '년 ' + r.month + '월';
+                        return <td key={category}>{m.total > 0 ?
+                          <button type="button" aria-label={monthLabel+' '+category+' '+m.total+'두 상세 기록'}
+                            onClick={() => setSelectedMortalityDetail({category, monthLabel, details:m.details,total:m.total})}>{m.total}두</button> : '—'}</td>;
+                      })}
+                      <td>{r.total}두</td>
+                    </tr>
+                  ))}</tbody>
+                  <tfoot><tr><th>누계</th>
+                    <td>{monthlyMortalityTotals.reduce((n,m)=>n+m.weaning,0)}두</td>
+                    <td>{monthlyMortalityTotals.reduce((n,m)=>n+m.grower,0)}두</td>
+                    <td>{annualMortalityTotal}두</td>
+                  </tr></tfoot>
+                </table>
+              </>}
+            </SummaryDialog>
+          )}
+
           {showSowListModal && (
             <div className="fixed inset-0 bg-slate-50 z-50 flex flex-col animate-[slideUp_0.2s_ease-out]">
               <header className="bg-white border-b border-slate-200 p-4 sticky top-0 z-10 shadow-sm flex items-center gap-3">
@@ -1502,31 +1403,9 @@
             </div>
           )}
 
-          {showFormulaModal && (
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[80] flex items-end md:items-center justify-center p-4">
-              <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl animate-[slideUp_0.2s_ease-out] max-h-[85vh] overflow-y-auto no-scrollbar">
-                <div className="flex justify-between items-center mb-5 sticky top-0 bg-white pb-3 border-b border-slate-100"><h3 className="text-lg font-black text-slate-800">농장 핵심 지표 계산식</h3><button aria-label="닫기" onClick={() => setShowFormulaModal(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800 transition-colors"><X c="w-5 h-5" /></button></div>
-                <div className="space-y-4">
-                  <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100">
-                    <h4 className="text-xs font-black text-indigo-600 mb-2">현재 PSY (모돈당 연간 이유두수)</h4><p className="text-[11px] font-bold text-slate-600 mb-2">최근 1년 총 이유두수 ÷ 연평균 상시 모돈수</p>
-                    <div className="bg-white p-2 rounded-lg text-center font-black text-slate-800 text-sm shadow-sm">{(dashboardStats || {}).manualYearlyWeaned || 0}두 ÷ {(dashboardStats || {}).avgSows || 0}두 = <span className="text-indigo-600">{(dashboardStats || {}).psy || '0.0'}</span></div>
-                  </div>
-                  <div className="bg-violet-50 p-4 rounded-xl border border-violet-100">
-                    <h4 className="text-xs font-black text-violet-600 mb-2">현재 MSY (모돈당 연간 출하두수)</h4><p className="text-[11px] font-bold text-slate-600 mb-2">최근 1년 총 출하두수 ÷ 연평균 상시 모돈수</p>
-                    <div className="bg-white p-2 rounded-lg text-center font-black text-slate-800 text-sm shadow-sm">{(dashboardStats || {}).yearlyShipped || 0}두 ÷ {(dashboardStats || {}).avgSows || 0}두 = <span className="text-violet-600">{(dashboardStats || {}).msy || '0.0'}</span></div>
-                  </div>
-                  <div className="bg-slate-100 p-4 rounded-xl border border-slate-200">
-                    <h4 className="text-xs font-black text-slate-700 mb-2">농장 전체 FCR</h4><p className="text-[11px] font-bold text-slate-600 mb-2">최근 1년 농장 내 모든 사료섭취량(kg) ÷ 최근 1년 총 출하 생체중(kg)</p>
-                    <div className="bg-white p-3 rounded-lg text-xs font-bold text-slate-700 shadow-sm space-y-2 mb-2 font-mono">
-                      <div className="flex justify-between border-b border-slate-100 pb-1.5"><span>1. 연간 전체 사료량</span><span className="font-black text-slate-700">{((dashboardStats || {}).yearlyTotalFeedKg || 0).toLocaleString()} kg</span></div>
-                      <div className="flex justify-between text-slate-900 bg-slate-50 p-1.5 rounded"><span>2. 연간 총 출하 생체중</span><span className="font-black text-blue-600">{((dashboardStats || {}).yearlyTotalShippedWeight || 0).toLocaleString()} kg</span></div>
-                    </div>
-                    <div className="bg-white p-2 rounded-lg text-center font-black text-slate-800 text-sm shadow-sm">{((dashboardStats || {}).yearlyTotalFeedKg || 0).toLocaleString()}kg ÷ {((dashboardStats || {}).yearlyTotalShippedWeight || 0).toLocaleString()}kg = <span className="text-slate-700">{(dashboardStats || {}).totalFcr || '0.00'}</span></div>
-                  </div>
-                </div>
-                <button onClick={() => setShowFormulaModal(false)} className="w-full mt-5 py-4 bg-slate-800 text-white rounded-2xl font-black shadow-lg hover:bg-slate-700 active:scale-95 transition-all">닫기</button>
-              </div>
-            </div>
+          {yearMetric && annual.ready && (
+            <MetricYears metric={yearMetric} rows={calendarYears} today={today} start={oneYearAgoStr}
+              rolling={dashboardStats} notice={historyNotice} onClose={() => setYearMetric(null)} />
           )}
 
           {showParityModal && (
@@ -1549,7 +1428,7 @@
                 <div className="flex justify-between items-center bg-slate-50 border border-slate-200 p-2 rounded-xl mb-4"><button onClick={() => setSelectedYear(y => y - 1)} className="p-2 hover:bg-slate-200 rounded-lg transition-colors"><ArrowLeft c="w-4 h-4 text-slate-600"/></button><span className="font-black text-slate-800">{selectedYear}년</span><button onClick={() => setSelectedYear(y => y + 1)} className="p-2 hover:bg-slate-200 rounded-lg transition-colors"><ChevronRight c="w-4 h-4 text-slate-600"/></button></div>
                 <div className="grid grid-cols-3 gap-2 mb-4 max-h-[45vh] overflow-y-auto no-scrollbar pb-2">
                   {Array.from({length: 12}, (_, i) => {
-                    const month = String(i + 1).padStart(2, '0'); const ym = `${selectedYear}-${month}`; const val = farmSettings.monthlySowCounts?.[ym] || ''; const isCurrent = ym === `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+                    const month = String(i + 1).padStart(2, '0'); const ym = `${selectedYear}-${month}`; const val = farmSettings.monthlySowCounts?.[ym] || ''; const isCurrent = ym === currentMonth;
                     return (
                       <div key={ym} className={`bg-white border p-2.5 rounded-xl flex flex-col items-center shadow-sm transition-all ${isCurrent ? 'border-blue-400 bg-blue-50/30' : 'border-slate-200 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400'}`}>
                         <span className="text-[10px] font-bold text-slate-500 mb-1">{i + 1}월말 {isCurrent && <span className="text-blue-500 font-black tracking-tighter ml-0.5">(자동)</span>}</span>
@@ -1558,9 +1437,16 @@
                     );
                   })}
                 </div>
-                <div className="bg-blue-50 border border-blue-100 p-4 rounded-xl flex flex-col gap-3">
-                  <div className="flex justify-between items-center"><span className="text-xs font-bold text-blue-600">{selectedYear}년 입력 월 평균</span><span className="text-xl font-black text-blue-800">{(() => { const arr = Object.keys(farmSettings.monthlySowCounts||{}).filter(k=>k.startsWith(`${selectedYear}-`)).map(k=>farmSettings.monthlySowCounts[k]); return arr.length > 0 ? Math.round(arr.reduce((a,b)=>a+b,0)/arr.length) : 0; })()} 두</span></div>
-                  <button onClick={() => { const arr = Object.keys(farmSettings.monthlySowCounts||{}).filter(k=>k.startsWith(`${selectedYear}-`)).map(k=>farmSettings.monthlySowCounts[k]); const avg = arr.length > 0 ? Math.round(arr.reduce((a,b)=>a+b,0)/arr.length) : 0; if(avg>0){handleSaveSetting('avgSowCount', avg); setShowMonthlySowModal(false);} else showAlert("입력 데이터 없음"); }} className="w-full py-3 bg-blue-600 text-white rounded-xl font-black shadow-sm hover:bg-blue-700 active:scale-95 transition-all">연평균 상시 모돈수로 적용</button>
+                <div className="bg-blue-50 border border-blue-100 p-4 rounded-xl space-y-2">
+                  <div className="flex justify-between items-center text-xs font-bold text-slate-600">
+                    <span>{selectedYear}년 입력 월 평균</span>
+                    <span>{selectedAverage.average == null ? '기록 없음' : selectedAverage.average + '두'}</span>
+                  </div>
+                  <div className="flex justify-between items-center border-t border-blue-100 pt-2">
+                    <span className="text-sm font-bold text-blue-700">최근 12개월 자동 적용</span>
+                    <strong className="text-xl font-black text-blue-900">{dashboardStats.avgSows}두</strong>
+                  </div>
+                  <p className="text-xs text-blue-800">{dashboardStats.sowAverage.from} ~ {dashboardStats.sowAverage.to} · {dashboardStats.sowAverage.months ? dashboardStats.sowAverage.months + '개월 기록 반영' : '기록이 없어 현재 모돈수 적용'}</p>
                 </div>
               </div>
             </div>
@@ -1580,28 +1466,6 @@
                   </div>
                   <button type="submit" className="w-full mt-4 py-4 bg-slate-800 text-white rounded-2xl font-black shadow-lg">등록하기</button>
                 </form>
-              </div>
-            </div>
-          )}
-
-          {selectedShipment && (
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[80] flex items-end md:items-center justify-center p-4">
-              <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl animate-[slideUp_0.2s_ease-out]">
-                <div className="flex justify-between items-center mb-6">
-                  <div className="flex flex-col"><h3 className="text-lg font-black text-slate-800">출하 상세 정보</h3><span className="text-xs font-bold text-indigo-500">{selectedShipment.date ? selectedShipment.date.replace(/-/g, '/') : '-'} 기준</span></div>
-                  <button aria-label="닫기" onClick={() => setSelectedShipment(null)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:text-slate-800 transition-colors"><X c="w-5 h-5" /></button>
-                </div>
-                <div className="grid grid-cols-2 gap-2 mb-3">
-                  <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center flex flex-col justify-center shadow-sm"><span className="text-[10px] font-bold text-slate-500 mb-1">총두수</span><p className="text-lg font-black text-violet-600">{selectedShipment.count || 0}<span className="text-[10px] font-bold ml-0.5 text-violet-400">두</span></p></div>
-                  <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center flex flex-col justify-center shadow-sm"><span className="text-[10px] font-bold text-slate-500 mb-1">출하일령</span><p className="text-lg font-black text-indigo-600">{selectedShipment.age}<span className="text-[10px] font-bold ml-0.5 text-indigo-400">일</span></p></div>
-                  <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center flex flex-col justify-center shadow-sm"><span className="text-[10px] font-bold text-slate-500 mb-1">평균체중</span><p className="text-lg font-black text-emerald-600">{selectedShipment.weight}<span className="text-[10px] font-bold ml-0.5 text-emerald-400">kg</span></p></div>
-                  <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center flex flex-col justify-center shadow-sm"><span className="text-[10px] font-bold text-slate-500 mb-1">평균 사육온도</span><p className="text-lg font-black text-rose-500">{modalAvgTemp}<span className="text-[10px] font-bold ml-0.5 text-rose-400">℃</span></p></div>
-                </div>
-                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100 shadow-sm mb-4">
-                  <div className="flex items-center gap-1.5 mb-2"><Activity c="w-4 h-4 text-blue-500" /><span className="text-xs font-black text-slate-700">일령별 평균 사육온도 <span className="text-[9px] font-normal text-slate-400 ml-0.5">(환경 센서 RTDB 연동)</span></span></div>
-                  <TempTable shipment={selectedShipment} onAvgCalculated={setModalAvgTemp} />
-                </div>
-                <button onClick={() => setSelectedShipment(null)} className="w-full mt-2 py-4 bg-slate-800 text-white rounded-2xl font-black shadow-lg hover:bg-slate-700 active:scale-95 transition-all">닫기</button>
               </div>
             </div>
           )}

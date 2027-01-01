@@ -22,7 +22,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-  <script src="sow-overview.js?v=2"></script>
+  <script src="sow-overview.js?v=4"></script>
 
   <link rel="stylesheet" href="farm-pop.css?v=20261219-1">
   <style>
@@ -228,10 +228,19 @@
       </div>;
     }
 
+    function localMonth() {
+      const now = new Date();
+      return now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
+    }
+
     function App() {
+      const [currentMonth, setCurrentMonth] = useState(localMonth);
       const [managementMonday, setManagementMonday] = useState(() => window.FarmGestationWeek.currentMonday());
       useEffect(() => {
-        const updateWeek = () => setManagementMonday(window.FarmGestationWeek.currentMonday());
+        const updateWeek = () => {
+          setManagementMonday(window.FarmGestationWeek.currentMonday());
+          setCurrentMonth(localMonth());
+        };
         const timer = setInterval(updateWeek, 60000);
         document.addEventListener('visibilitychange', updateWeek);
         window.addEventListener('pageshow', updateWeek);
@@ -243,7 +252,8 @@
       }, []);
       const [user, setUser] = useState(null);
       const [sows, setSows] = useState([]);
-      const [farmSettings, setFarmSettings] = useState({ avgSowCount: 0 }); 
+      const [farmSettings, setFarmSettings] = useState({});
+      const [sowsConfirmed, setSowsConfirmed] = useState(false);
       const [shipments, setShipments] = useState([]); 
       const [loading, setLoading] = useState(true);
       
@@ -273,6 +283,7 @@
       const [showMonthlyModal, setShowMonthlyModal] = useState(false);
       const [showMonthlySowModal, setShowMonthlySowModal] = useState(false);
       const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+      const selectedAverage = SowOverview.monthlyAverage(farmSettings.monthlySowCounts, currentMonth, selectedYear);
       const [showDeletedMedicationsModal, setShowDeletedMedicationsModal] = useState(false);
       
       // 분만 완료 입력창 상태 저장용
@@ -312,7 +323,8 @@
 
         // 1. 모돈 정보 가져오기
         const unsubSows = db.collection(SOWS_COLLECTION_PATH).onSnapshot(
-          (snapshot) => {
+          {includeMetadataChanges:true}, (snapshot) => {
+            setSowsConfirmed(!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites);
             const sowsData = snapshot.docs
               .map(doc => {
                 const data = doc.data();
@@ -600,8 +612,8 @@
           }
         });
 
-        const fSettings = farmSettings || {};
-        const avgSows = fSettings.avgSowCount > 0 ? fSettings.avgSowCount : stats.total;
+        stats.sowAverage = SowOverview.monthlyAverage(farmSettings.monthlySowCounts, currentMonth);
+        const avgSows = stats.sowAverage.average ?? stats.total;
         const autoShipped = Math.floor(historyYearlyWeaned * 0.95);
         const yearlyShipped = dbYearlyShipped > 0 ? dbYearlyShipped : autoShipped;
 
@@ -612,7 +624,7 @@
         stats.dbYearlyShipped = dbYearlyShipped;
 
         return stats;
-      }, [sows, farmSettings, shipments]);
+      }, [sows, farmSettings, shipments, currentMonth]);
 
       // 모돈별 통계
       const sowStats = useMemo(() => {
@@ -912,26 +924,15 @@
         return Object.values(statsMap).sort((a, b) => String(b.month || '').localeCompare(String(a.month || '')));
       }, [sows]);
 
-      // --- 매월 현재 모돈수 자동 기록 (후보돈 제외 적용) ---
+      // Only the current month belongs to this automatic update. Never replay
+      // earlier values from a local snapshot over edits made in the report.
       useEffect(() => {
-        if (!user || loading) return;
-        
-        const currentSowsCount = sows.filter(sow => sow && (Number(sow.parity) || 0) > 0).length;
-        if (currentSowsCount === 0) return; 
-
-        const today = new Date();
-        const yyyy = today.getFullYear();
-        const mm = String(today.getMonth() + 1).padStart(2, '0');
-        const currentYM = `${yyyy}-${mm}`;
-
-        const savedCounts = (farmSettings || {}).monthlySowCounts || {};
-        
-        if (savedCounts[currentYM] !== currentSowsCount) {
-          const newCounts = { ...savedCounts, [currentYM]: currentSowsCount };
-          db.collection(SETTINGS_PATH).doc('main').set({ monthlySowCounts: newCounts }, { merge: true })
-            .catch(err => console.error("월별 모돈수 자동 기록 실패:", err));
-        }
-      }, [sows, farmSettings, user, loading]);
+        if (!user || loading || !sowsConfirmed || !dashboardStats.total) return;
+        if (Number(farmSettings.monthlySowCounts?.[currentMonth]) === dashboardStats.total) return;
+        db.collection(SETTINGS_PATH).doc('main').set({
+          monthlySowCounts: { [currentMonth]: dashboardStats.total }
+        }, { merge:true }).catch(err => console.error("월별 모돈수 자동 기록 실패", err));
+      }, [dashboardStats.total, currentMonth, farmSettings.monthlySowCounts, sowsConfirmed, user, loading]);
 
       // --- 메모 동기화 ---
       useEffect(() => {
@@ -942,22 +943,11 @@
       }, [farmSettings, isMemoEditing]);
 
       // --- Handlers ---
-      const handleSaveSetting = (field, val) => {
-        const numberVal = Number(val);
-        db.collection(SETTINGS_PATH).doc('main').set({ [field]: numberVal }, { merge: true }).catch(err => {
-          showAlert("설정 저장 실패: " + err.message);
-        });
-      };
-
-      const handleSaveMonthlySowCount = (yearMonth, val) => {
-        const currentCounts = (farmSettings || {}).monthlySowCounts || {};
-        const newCounts = { ...currentCounts };
-        if (val === '') delete newCounts[yearMonth];
-        else newCounts[yearMonth] = Number(val);
-        
-        db.collection(SETTINGS_PATH).doc('main').set({ monthlySowCounts: newCounts }, { merge: true }).catch(err => {
-          console.error("월말 모돈수 저장 실패:", err);
-        });
+      const handleSaveMonthlySowCount = (ym, val) => {
+        const count = Number(val);
+        if (val && (!Number.isSafeInteger(count) || count < 0)) return;
+        db.collection(SETTINGS_PATH).doc('main').set({ monthlySowCounts: { [ym]: count || null } }, { merge: true })
+          .catch(err => showAlert('월말 모돈수 저장 실패 · ' + err.message));
       };
 
       const handleSaveMedicationCount = async (field, count) => {
@@ -1379,7 +1369,7 @@
                 <section className="sow-metrics" aria-label="모돈 현황">
                   <button className="pop-tile sow-total" onClick={() => setShowMonthlySowModal(true)}>
                     <span className="pop-icon pop-rose" aria-hidden="true"><CalendarHeart /></span>
-                    <span><b>연평균 상시 모돈수</b><strong>{dashboardStats.avgSows}<small>두</small></strong></span>
+                    <span><b>최근 12개월 평균 모돈수</b><strong>{dashboardStats.avgSows}<small>두</small></strong></span>
                     <ChevronRight />
                   </button>
                   <div className="pop-tile sow-total">
@@ -2062,8 +2052,7 @@
                     const yearMonth = `${selectedYear}-${month}`;
                     const val = ((farmSettings || {}).monthlySowCounts || {})[yearMonth] || '';
                     
-                    const today = new Date();
-                    const isCurrentMonth = yearMonth === `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+                    const isCurrentMonth = yearMonth === currentMonth;
 
                     return (
                       <div key={yearMonth} className={`bg-white border p-2.5 rounded-xl flex flex-col items-center shadow-sm transition-all ${isCurrentMonth ? 'border-blue-400 bg-blue-50/30' : 'border-slate-200 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-400'}`}>
@@ -2083,41 +2072,16 @@
                   })}
                 </div>
 
-                {/* 요약 및 적용 */}
-                <div className="bg-blue-50 border border-blue-100 p-4 rounded-xl flex flex-col gap-3">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs font-bold text-blue-600">{selectedYear}년 입력 월 평균</span>
-                    <span className="text-xl font-black text-blue-800">
-                      {(() => {
-                        const currentYearCounts = Object.keys((farmSettings || {}).monthlySowCounts || {})
-                          .filter(k => k.startsWith(`${selectedYear}-`))
-                          .map(k => ((farmSettings || {}).monthlySowCounts || {})[k]);
-                        return currentYearCounts.length > 0
-                          ? Math.round(currentYearCounts.reduce((a, b) => a + b, 0) / currentYearCounts.length)
-                          : 0;
-                      })()} 두
-                    </span>
+                <div className="bg-blue-50 border border-blue-100 p-4 rounded-xl space-y-2">
+                  <div className="flex justify-between items-center text-xs font-bold text-slate-600">
+                    <span>{selectedYear}년 입력 월 평균</span>
+                    <span>{selectedAverage.average == null ? '기록 없음' : selectedAverage.average + '두'}</span>
                   </div>
-                  <button 
-                    onClick={() => {
-                      const currentYearCounts = Object.keys((farmSettings || {}).monthlySowCounts || {})
-                        .filter(k => k.startsWith(`${selectedYear}-`))
-                        .map(k => ((farmSettings || {}).monthlySowCounts || {})[k]);
-                      const calculatedAvg = currentYearCounts.length > 0
-                        ? Math.round(currentYearCounts.reduce((a, b) => a + b, 0) / currentYearCounts.length)
-                        : 0;
-                      
-                      if(calculatedAvg > 0) {
-                        handleSaveSetting('avgSowCount', calculatedAvg);
-                        setShowMonthlySowModal(false);
-                      } else {
-                        showAlert("입력된 데이터가 없어 평균을 적용할 수 없습니다.");
-                      }
-                    }} 
-                    className="w-full py-3 bg-blue-600 text-white rounded-xl font-black shadow-sm hover:bg-blue-700 active:scale-95 transition-all"
-                  >
-                    연평균 상시 모돈수로 적용
-                  </button>
+                  <div className="flex justify-between items-center border-t border-blue-100 pt-2">
+                    <span className="text-sm font-bold text-blue-700">최근 12개월 자동 적용</span>
+                    <strong className="text-xl font-black text-blue-900">{dashboardStats.avgSows}두</strong>
+                  </div>
+                  <p className="text-xs text-blue-800">{dashboardStats.sowAverage.from} ~ {dashboardStats.sowAverage.to} · {dashboardStats.sowAverage.months ? dashboardStats.sowAverage.months + '개월 기록 반영' : '기록이 없어 현재 모돈수 적용'}</p>
                 </div>
               </div>
             </div>
